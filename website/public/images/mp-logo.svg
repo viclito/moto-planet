@@ -1,0 +1,136 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 300" width="300" height="300" role="img" aria-label="Moto Planet logo">
+  <rect width="300" height="300" rx="54" fill="#141414" />
+
+  <defs>
+    <!-- Single exact silhouette of M (forward-slanted M with sweeping sharp right diagonal) -->
+    <clipPath id="m-silhouette">
+      <path
+        d="M46 244
+           L78 136
+           L128 192
+           L206 122
+           L192 168
+           L126 232
+           L92 188
+           L75 244 Z"
+      />
+    </clipPath>
+
+    <!-- Single exact silhouette of P (cleanly separated from M with open lower arch like real sign) -->
+    <clipPath id="p-silhouette">
+      <path
+        d="M148 258
+           L174 182
+           L198 164
+           C222 156 248 164 254 184
+           C260 205 244 228 218 234
+           C206 237 195 236 186 232
+           L180 258 Z
+           M198 212
+           C205 217 215 217 223 213
+           C231 208 234 199 229 191
+           C224 184 214 183 204 189
+           L194 202 Z"
+        clip-rule="evenodd"
+      />
+    </clipPath>
+  </defs>
+
+  <!-- ========== KTM DUKE SPLIT-HEADLIGHT MASK (Centered at x=150) ========== -->
+  <path
+    d="M111 47 L189 47 L194 56 L209 90 C205 116 187 140 162 148 L150 151 L138 148 C113 140 95 116 91 90 L106 56 Z"
+    fill="#191919"
+    stroke="#6E706E"
+    stroke-width="1.6"
+    stroke-linejoin="round"
+  />
+  <path d="M114 48 L186 48 L182 57 L118 57 Z" fill="#141414" stroke="#5A5C5A" stroke-width="1.1" />
+
+  <!-- Outer Left Orange Boomerang Wing / Shroud -->
+  <path
+    d="M109 47
+       L60 78
+       C46 91 45 113 51 140
+       L58 169
+       L66 175
+       L71 169
+       L64 160
+       C58 133 59 106 67 93
+       L112 60 Z"
+    fill="#EB5E28"
+    stroke="#252525"
+    stroke-width="1.2"
+    stroke-linejoin="round"
+  />
+
+  <!-- Outer Right Orange Boomerang Wing / Shroud -->
+  <path
+    d="M191 47
+       L240 78
+       C254 91 255 113 249 140
+       L242 169
+       L234 175
+       L229 169
+       L236 160
+       C242 133 241 106 233 93
+       L188 60 Z"
+    fill="#EB5E28"
+    stroke="#252525"
+    stroke-width="1.2"
+    stroke-linejoin="round"
+  />
+
+  <!-- Left & Right Orange Fairing Cheeks -->
+  <path d="M111 56 L90 81 C91 100 100 118 116 129 L107 105 C104 90 107 72 117 60 Z" fill="#EB5E28" />
+  <path d="M189 56 L210 81 C209 100 200 118 184 129 L193 105 C196 90 193 72 183 60 Z" fill="#EB5E28" />
+
+  <!-- Split-LED Headlight Halves (mint-white Duke DRL glow + 3 blades) -->
+  <path
+    d="M142 62 L142 133 C124 130 110 116 107 96 C105 79 115 65 133 62 Z"
+    fill="#E2F7EC"
+    stroke="#191919"
+    stroke-width="2"
+    stroke-linejoin="round"
+  />
+  <path d="M107 82 L125 86 L124 91 L107 88 Z" fill="#191919" />
+  <path d="M109 97 L126 99 L125 104 L111 103 Z" fill="#191919" />
+  <path d="M116 113 L129 112 L128 117 L119 118 Z" fill="#191919" />
+
+  <path
+    d="M158 62 L158 133 C176 130 190 116 193 96 C195 79 185 65 167 62 Z"
+    fill="#E2F7EC"
+    stroke="#191919"
+    stroke-width="2"
+    stroke-linejoin="round"
+  />
+  <path d="M193 82 L175 86 L176 91 L193 88 Z" fill="#191919" />
+  <path d="M191 97 L174 99 L175 104 L189 103 Z" fill="#191919" />
+  <path d="M184 113 L171 112 L172 117 L181 118 Z" fill="#191919" />
+
+  <!-- Dark center divider spine -->
+  <rect x="145" y="55" width="10" height="84" rx="2" fill="#141414" />
+  <path d="M144 61 L144 135 M156 61 L156 135" stroke="#7A7F7C" stroke-width="1.1" />
+
+  <!-- ========== STYLIZED MP MONOGRAM (clean separation, crisp diagonal split) ========== -->
+
+  <!-- M: orange left/down leg, crisp diagonal white upward-right blade -->
+  <g clip-path="url(#m-silhouette)">
+    <rect x="40" y="116" width="180" height="140" fill="#EB5E28" />
+    <polygon points="150,116 220,116 220,256 108,256" fill="#FFFFFF" />
+  </g>
+
+  <!-- Crisp dark gap outline between M and P so both letters read unmistakably -->
+  <path
+    d="M148 258 L174 182 L198 164 C222 156 248 164 254 184 C260 205 244 228 218 234 C206 237 195 236 186 232 L180 258 Z"
+    fill="none"
+    stroke="#141414"
+    stroke-width="12"
+    stroke-linejoin="round"
+  />
+
+  <!-- P: seamless continuous white loop & upper stem with clean diagonal orange lower foot -->
+  <g clip-path="url(#p-silhouette)">
+    <rect x="140" y="152" width="130" height="120" fill="#FFFFFF" />
+    <polygon points="140,204 214,250 214,272 140,272" fill="#EB5E28" />
+  </g>
+</svg>

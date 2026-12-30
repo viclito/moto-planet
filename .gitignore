@@ -1,0 +1,42 @@
+# Secrets & environment
+.env
+.env.local
+.env.*.local
+client/.env.local
+client/.env.*.local
+website/.env.local
+website/.env.*.local
+backend-node/.env
+backend-node/.env.local
+backend-node/.env.*.local
+
+# Backend build outputs & deps
+backend/target/
+backend-node/node_modules/
+backend-node/dist/
+*.log
+
+# Frontend dependencies & builds
+client/node_modules/
+client/dist/
+client/desktop-release/
+client/android/
+website/node_modules/
+website/dist/
+
+# Vercel & mobile signing/build artifacts
+.vercel/
+client/.vercel/
+website/.vercel/
+backend-node/.vercel/
+*.apk
+*.aab
+*.keystore
+*.jks
+
+# OS & IDE
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.iml
