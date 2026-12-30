@@ -1165,33 +1165,123 @@ export function Dashboard({ session, onSignOut }: DashboardProps) {
         </div>
       ) : tab === 'home' ? (
         <>
-          {/* Incoming Customer Booking Requests Banner */}
-          {isStaff && newRequests.length > 0 && (
-            <section className="req-home-banner" role="status">
-              <div className="req-home-banner-lead">
-                <span className="req-dot-pulse" aria-hidden="true" />
-                <div>
-                  <strong>
-                    {newRequests.length === 1
-                      ? '1 new customer booking request'
-                      : `${newRequests.length} new customer booking requests`}
-                  </strong>
-                  <small>Review and accept before the bike arrives.</small>
+          {/* Incoming Customer Booking Request Dispatch Card */}
+          {isStaff && newRequests.length > 0 && (() => {
+            const leadReq = newRequests[0];
+            const extraCount = newRequests.length - 1;
+            const elapsed = formatElapsedShort(leadReq.createdAt);
+            const arrivedWhen = new Date(leadReq.expectedArrivalAt).toLocaleDateString('en-IN', {
+              day: 'numeric',
+              month: 'short',
+            });
+            return (
+              <section className="req-dispatch-card" role="status" aria-label="New customer booking request">
+                <div className="req-dispatch-glow-line" aria-hidden="true" />
+
+                <div className="req-dispatch-head">
+                  <div className="req-dispatch-status">
+                    <span className="req-ping" aria-hidden="true">
+                      <span className="req-ping-ring" />
+                      <span className="req-ping-core" />
+                    </span>
+                    <span className="req-dispatch-kicker">
+                      {newRequests.length === 1
+                        ? 'New Booking Request'
+                        : `${newRequests.length} New Booking Requests`}
+                    </span>
+                  </div>
+                  <div className="req-dispatch-meta">
+                    <span className="req-code-chip mono">{leadReq.requestCode}</span>
+                    <span className="req-age">{elapsed === '0m' ? 'Just now' : `${elapsed} ago`}</span>
+                  </div>
                 </div>
-              </div>
-              <button
-                type="button"
-                className="overdue-action-btn solid"
-                style={{ background: 'var(--orange-bright)', color: '#141414', borderColor: 'transparent' }}
-                onClick={() => {
-                  setFloorFilter('REQUESTS');
-                  setTab('floor');
-                }}
-              >
-                View Requests
-              </button>
-            </section>
-          )}
+
+                <div className="req-dispatch-body">
+                  <div className="req-dispatch-bike-icon" aria-hidden="true">
+                    <Bike size={21} strokeWidth={2.2} />
+                  </div>
+                  <div className="req-dispatch-copy">
+                    <div className="req-dispatch-title-row">
+                      <strong>{leadReq.bikeLabel}</strong>
+                      {leadReq.packageName && (
+                        <span className="req-pkg-chip">{leadReq.packageName}</span>
+                      )}
+                    </div>
+                    <div className="req-dispatch-sub">
+                      {leadReq.customerName} · <span className="mono">{leadReq.customerPhone}</span>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="req-dispatch-details">
+                  <div className="req-dispatch-slot">
+                    <Calendar size={13} color="var(--orange-bright)" />
+                    <span>{arrivedWhen}</span>
+                    {leadReq.arrivalSlot && (
+                      <>
+                        <span className="req-detail-sep">·</span>
+                        <span>{leadReq.arrivalSlot}</span>
+                      </>
+                    )}
+                  </div>
+                  <p className="req-dispatch-complaint">{leadReq.complaints}</p>
+                </div>
+
+                <div className="req-dispatch-actions">
+                  <div className="req-dispatch-actions-left">
+                    {decliningReqId === leadReq.id ? (
+                      <div className="req-decline-confirm">
+                        <button
+                          type="button"
+                          className="req-btn-decline-solid"
+                          disabled={busy}
+                          onClick={() => void handleDeclineBooking(leadReq)}
+                        >
+                          Confirm
+                        </button>
+                        <button
+                          type="button"
+                          className="req-btn-ghost"
+                          onClick={() => setDecliningReqId(null)}
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        className="req-btn-ghost"
+                        disabled={busy}
+                        onClick={() => setDecliningReqId(leadReq.id)}
+                      >
+                        Decline
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      className="req-btn-link"
+                      onClick={() => {
+                        setFloorFilter('REQUESTS');
+                        setTab('floor');
+                      }}
+                    >
+                      {extraCount > 0 ? `View all (${newRequests.length})` : 'Open queue'}
+                      <ChevronRight size={14} />
+                    </button>
+                  </div>
+                  <button
+                    type="button"
+                    className="req-btn-accept"
+                    disabled={busy}
+                    onClick={() => void handleAcceptBooking(leadReq)}
+                  >
+                    <CheckCircle2 size={15} />
+                    Accept
+                  </button>
+                </div>
+              </section>
+            );
+          })()}
 
           {/* Overdue Delivery Alert Banner */}
           {isStaff && overdueJobs.length > 0 && (
