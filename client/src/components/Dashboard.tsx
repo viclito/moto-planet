@@ -5,6 +5,7 @@ import {
   Bike,
   Calendar,
   CheckCircle2,
+  ChevronLeft,
   ChevronRight,
   Clock,
   Cog,
@@ -15,6 +16,7 @@ import {
   Inbox,
   Layers,
   LayoutGrid,
+  List,
   LogOut,
   Mail,
   MapPin,
@@ -182,6 +184,8 @@ export function Dashboard({ session, onSignOut }: DashboardProps) {
   const [requests, setRequests] = useState<ServiceRequestDto[]>([]);
   const [arrivingRequest, setArrivingRequest] = useState<ServiceRequestDto | null>(null);
   const [decliningReqId, setDecliningReqId] = useState<string | null>(null);
+  const [reqViewMode, setReqViewMode] = useState<'cards' | 'list'>('cards');
+  const reqRailRef = useRef<HTMLDivElement | null>(null);
   const [showNotifMenu, setShowNotifMenu] = useState(false);
   const notifWrapRef = useRef<HTMLDivElement | null>(null);
   const [summary, setSummary] = useState<ShopSummaryDto | null>(null);
@@ -1165,118 +1169,274 @@ export function Dashboard({ session, onSignOut }: DashboardProps) {
         </div>
       ) : tab === 'home' ? (
         <>
-          {/* Incoming Customer Booking Request Ticket Card (Clean White Editorial Pattern) */}
+          {/* Incoming Customer Booking Requests (Single Ticket · Horizontal Rail · Compact List) */}
           {isStaff && newRequests.length > 0 && (() => {
-            const leadReq = newRequests[0];
-            const extraCount = newRequests.length - 1;
-            const elapsed = formatElapsedShort(leadReq.createdAt);
-            const arrivedWhen = new Date(leadReq.expectedArrivalAt).toLocaleDateString('en-IN', {
-              day: 'numeric',
-              month: 'short',
-            });
-            const brandCode = (leadReq.make || 'MP').slice(0, 3).toUpperCase();
-            return (
-              <section className="req-ticket" role="status" aria-label="New customer booking request">
-                <div className="req-ticket-top">
-                  <div className="req-ticket-id-group">
-                    <span className="req-ticket-id mono">{leadReq.requestCode}</span>
-                    <span className="req-ticket-status is-pending">
-                      <span className="req-ticket-dot" aria-hidden="true" />
-                      Pending
-                    </span>
-                    {extraCount > 0 && (
-                      <span className="req-ticket-more">+{extraCount} more</span>
-                    )}
+            const openQueue = () => {
+              setFloorFilter('REQUESTS');
+              setTab('floor');
+            };
+            const scrollRail = (dir: -1 | 1) => {
+              reqRailRef.current?.scrollBy({ left: dir * 328, behavior: 'smooth' });
+            };
+            const renderTicket = (req: ServiceRequestDto, inRail: boolean) => {
+              const elapsed = formatElapsedShort(req.createdAt);
+              const arrivedWhen = new Date(req.expectedArrivalAt).toLocaleDateString('en-IN', {
+                day: 'numeric',
+                month: 'short',
+              });
+              const brandCode = (req.make || 'MP').slice(0, 3).toUpperCase();
+              return (
+                <article
+                  key={req.id}
+                  className={`req-ticket ${inRail ? 'is-rail-item' : ''}`}
+                  aria-label={`Booking request ${req.requestCode}`}
+                >
+                  <div className="req-ticket-top">
+                    <div className="req-ticket-id-group">
+                      <span className="req-ticket-id mono">{req.requestCode}</span>
+                      <span className="req-ticket-status is-pending">
+                        <span className="req-ticket-dot" aria-hidden="true" />
+                        Pending
+                      </span>
+                    </div>
+                    <div className="req-ticket-top-right">
+                      <span className="req-ticket-age">{elapsed === '0m' ? 'Just now' : `${elapsed} ago`}</span>
+                      {!inRail && (
+                        <button type="button" className="req-ticket-viewall" onClick={openQueue}>
+                          Queue
+                          <ChevronRight size={13} />
+                        </button>
+                      )}
+                    </div>
                   </div>
-                  <div className="req-ticket-top-right">
-                    <span className="req-ticket-age">{elapsed === '0m' ? 'Just now' : `${elapsed} ago`}</span>
-                    <button
-                      type="button"
-                      className="req-ticket-viewall"
-                      onClick={() => {
-                        setFloorFilter('REQUESTS');
-                        setTab('floor');
-                      }}
-                    >
-                      {extraCount > 0 ? `All (${newRequests.length})` : 'Queue'}
+
+                  <div className="req-ticket-entity">
+                    <div className="req-ticket-monogram mono" aria-hidden="true">{brandCode}</div>
+                    <div className="req-ticket-entity-copy">
+                      <div className="req-ticket-title-row">
+                        <strong>{req.bikeLabel}</strong>
+                        {req.packageName && (
+                          <span className="req-ticket-pkg">{req.packageName}</span>
+                        )}
+                      </div>
+                      <div className="req-ticket-owner">
+                        {req.customerName} · <span className="mono">{req.customerPhone}</span>
+                      </div>
+                    </div>
+                  </div>
+
+                  <p className="req-ticket-complaint">{req.complaints}</p>
+
+                  <div className="req-ticket-bottom">
+                    <div className="req-ticket-specs">
+                      <span className="req-ticket-spec">
+                        <Calendar size={13} />
+                        {arrivedWhen}
+                      </span>
+                      {req.arrivalSlot && (
+                        <>
+                          <span className="req-ticket-spec-sep" aria-hidden="true" />
+                          <span className="req-ticket-spec">
+                            <Clock size={13} />
+                            {req.arrivalSlot}
+                          </span>
+                        </>
+                      )}
+                    </div>
+
+                    <div className="req-ticket-actions">
+                      {decliningReqId === req.id ? (
+                        <div className="req-ticket-confirm-row">
+                          <button
+                            type="button"
+                            className="req-ticket-btn is-danger"
+                            disabled={busy}
+                            onClick={() => void handleDeclineBooking(req)}
+                          >
+                            Confirm Decline
+                          </button>
+                          <button
+                            type="button"
+                            className="req-ticket-btn is-outline"
+                            onClick={() => setDecliningReqId(null)}
+                          >
+                            Cancel
+                          </button>
+                        </div>
+                      ) : (
+                        <>
+                          <button
+                            type="button"
+                            className="req-ticket-btn is-outline"
+                            disabled={busy}
+                            onClick={() => setDecliningReqId(req.id)}
+                          >
+                            Decline
+                          </button>
+                          <button
+                            type="button"
+                            className="req-ticket-btn is-primary"
+                            disabled={busy}
+                            onClick={() => void handleAcceptBooking(req)}
+                          >
+                            Accept
+                          </button>
+                        </>
+                      )}
+                    </div>
+                  </div>
+                </article>
+              );
+            };
+
+            if (newRequests.length === 1) {
+              return (
+                <section role="status" aria-label="New customer booking request">
+                  {renderTicket(newRequests[0], false)}
+                </section>
+              );
+            }
+
+            const listPreview = newRequests.slice(0, 4);
+            const hiddenCount = newRequests.length - listPreview.length;
+
+            return (
+              <section className="req-inbox-shell" role="status" aria-label="Incoming customer booking requests">
+                <div className="req-inbox-head">
+                  <div className="req-inbox-title-wrap">
+                    <h2 className="req-inbox-title">Booking Requests</h2>
+                    <span className="req-inbox-count mono">{newRequests.length}</span>
+                  </div>
+                  <div className="req-inbox-controls">
+                    <div className="req-view-toggle" role="group" aria-label="Requests view mode">
+                      <button
+                        type="button"
+                        className={`req-view-btn ${reqViewMode === 'cards' ? 'is-active' : ''}`}
+                        onClick={() => setReqViewMode('cards')}
+                        aria-label="Scrollable cards view"
+                        title="Cards"
+                      >
+                        <LayoutGrid size={13} />
+                      </button>
+                      <button
+                        type="button"
+                        className={`req-view-btn ${reqViewMode === 'list' ? 'is-active' : ''}`}
+                        onClick={() => setReqViewMode('list')}
+                        aria-label="Compact list view"
+                        title="List"
+                      >
+                        <List size={13} />
+                      </button>
+                    </div>
+                    {reqViewMode === 'cards' && newRequests.length > 2 && (
+                      <div className="req-rail-nav" aria-label="Scroll requests">
+                        <button
+                          type="button"
+                          className="req-rail-arrow"
+                          onClick={() => scrollRail(-1)}
+                          aria-label="Previous request"
+                        >
+                          <ChevronLeft size={14} />
+                        </button>
+                        <button
+                          type="button"
+                          className="req-rail-arrow"
+                          onClick={() => scrollRail(1)}
+                          aria-label="Next request"
+                        >
+                          <ChevronRight size={14} />
+                        </button>
+                      </div>
+                    )}
+                    <button type="button" className="req-ticket-viewall" onClick={openQueue}>
+                      View all
                       <ChevronRight size={13} />
                     </button>
                   </div>
                 </div>
 
-                <div className="req-ticket-entity">
-                  <div className="req-ticket-monogram mono" aria-hidden="true">{brandCode}</div>
-                  <div className="req-ticket-entity-copy">
-                    <div className="req-ticket-title-row">
-                      <strong>{leadReq.bikeLabel}</strong>
-                      {leadReq.packageName && (
-                        <span className="req-ticket-pkg">{leadReq.packageName}</span>
-                      )}
-                    </div>
-                    <div className="req-ticket-owner">
-                      {leadReq.customerName} · <span className="mono">{leadReq.customerPhone}</span>
-                    </div>
+                {reqViewMode === 'cards' ? (
+                  <div className="req-rail" ref={reqRailRef}>
+                    {newRequests.map((req) => renderTicket(req, true))}
                   </div>
-                </div>
-
-                <p className="req-ticket-complaint">{leadReq.complaints}</p>
-
-                <div className="req-ticket-specs">
-                  <span className="req-ticket-spec">
-                    <Calendar size={13} />
-                    {arrivedWhen}
-                  </span>
-                  {leadReq.arrivalSlot && (
-                    <>
-                      <span className="req-ticket-spec-sep" aria-hidden="true" />
-                      <span className="req-ticket-spec">
-                        <Clock size={13} />
-                        {leadReq.arrivalSlot}
-                      </span>
-                    </>
-                  )}
-                </div>
-
-                <div className="req-ticket-actions">
-                  {decliningReqId === leadReq.id ? (
-                    <div className="req-ticket-confirm-row">
-                      <button
-                        type="button"
-                        className="req-ticket-btn is-danger"
-                        disabled={busy}
-                        onClick={() => void handleDeclineBooking(leadReq)}
-                      >
-                        Confirm Decline
+                ) : (
+                  <div className="req-list-card">
+                    {listPreview.map((req) => {
+                      const brandCode = (req.make || 'MP').slice(0, 3).toUpperCase();
+                      const arrivedWhen = new Date(req.expectedArrivalAt).toLocaleDateString('en-IN', {
+                        day: 'numeric',
+                        month: 'short',
+                      });
+                      const elapsed = formatElapsedShort(req.createdAt);
+                      return (
+                        <div key={req.id} className="req-list-row">
+                          <div className="req-list-monogram mono" aria-hidden="true">{brandCode}</div>
+                          <div className="req-list-main">
+                            <div className="req-list-title-row">
+                              <strong>{req.bikeLabel}</strong>
+                              <span className="req-ticket-id mono">{req.requestCode}</span>
+                            </div>
+                            <div className="req-list-sub">
+                              {req.customerName} · {arrivedWhen}
+                              {req.arrivalSlot ? ` · ${req.arrivalSlot.split(' (')[0]}` : ''}
+                              {' · '}{elapsed === '0m' ? 'Just now' : `${elapsed} ago`}
+                            </div>
+                          </div>
+                          <div className="req-list-right">
+                            <span className="req-ticket-status is-pending req-list-status">
+                              <span className="req-ticket-dot" aria-hidden="true" />
+                              Pending
+                            </span>
+                            {decliningReqId === req.id ? (
+                              <div className="req-decline-confirm">
+                                <button
+                                  type="button"
+                                  className="req-row-btn is-danger"
+                                  disabled={busy}
+                                  onClick={() => void handleDeclineBooking(req)}
+                                >
+                                  Confirm
+                                </button>
+                                <button
+                                  type="button"
+                                  className="req-row-btn is-outline"
+                                  onClick={() => setDecliningReqId(null)}
+                                >
+                                  Cancel
+                                </button>
+                              </div>
+                            ) : (
+                              <div className="req-row-actions">
+                                <button
+                                  type="button"
+                                  className="req-row-btn is-outline"
+                                  disabled={busy}
+                                  onClick={() => setDecliningReqId(req.id)}
+                                >
+                                  Decline
+                                </button>
+                                <button
+                                  type="button"
+                                  className="req-row-btn is-primary"
+                                  disabled={busy}
+                                  onClick={() => void handleAcceptBooking(req)}
+                                >
+                                  Accept
+                                </button>
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
+                    {hiddenCount > 0 && (
+                      <button type="button" className="req-list-foot" onClick={openQueue}>
+                        View {hiddenCount} more {hiddenCount === 1 ? 'request' : 'requests'} in Floor
+                        <ChevronRight size={14} />
                       </button>
-                      <button
-                        type="button"
-                        className="req-ticket-btn is-outline"
-                        onClick={() => setDecliningReqId(null)}
-                      >
-                        Cancel
-                      </button>
-                    </div>
-                  ) : (
-                    <>
-                      <button
-                        type="button"
-                        className="req-ticket-btn is-outline"
-                        disabled={busy}
-                        onClick={() => setDecliningReqId(leadReq.id)}
-                      >
-                        Decline
-                      </button>
-                      <button
-                        type="button"
-                        className="req-ticket-btn is-primary"
-                        disabled={busy}
-                        onClick={() => void handleAcceptBooking(leadReq)}
-                      >
-                        Accept Booking
-                      </button>
-                    </>
-                  )}
-                </div>
+                    )}
+                  </div>
+                )}
               </section>
             );
           })()}

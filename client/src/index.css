@@ -3923,6 +3923,282 @@ a.settings-row:hover {
   cursor: not-allowed;
 }
 
+.req-ticket-bottom {
+  margin-top: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+/* ---------- Multi-Request Shell (Horizontal Scroll Rail + AlgoStar List Card) ---------- */
+.req-inbox-shell {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.req-inbox-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 0 2px;
+}
+
+.req-inbox-title-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.req-inbox-title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: #141414;
+}
+
+.req-inbox-count {
+  min-width: 22px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: #141414;
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.req-inbox-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.req-view-toggle {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px;
+  border-radius: 999px;
+  background: #eceae4;
+  border: 1px solid #e2dfd9;
+}
+
+.req-view-btn {
+  width: 26px;
+  height: 24px;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  color: #78716c;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+
+.req-view-btn.is-active {
+  background: #ffffff;
+  color: #141414;
+  box-shadow: 0 1px 2px rgba(20, 20, 20, 0.08);
+}
+
+.req-rail-nav {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.req-rail-arrow {
+  width: 26px;
+  height: 26px;
+  border-radius: 999px;
+  border: 1px solid #e2dfd9;
+  background: #ffffff;
+  color: #141414;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+
+.req-rail-arrow:hover {
+  background: #f5f4f1;
+}
+
+.req-rail {
+  display: flex;
+  align-items: stretch;
+  gap: 12px;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  -webkit-overflow-scrolling: touch;
+  padding: 2px 2px 8px;
+  scrollbar-width: thin;
+  scrollbar-color: #d6d3cd transparent;
+}
+
+.req-rail::-webkit-scrollbar {
+  height: 5px;
+}
+
+.req-rail::-webkit-scrollbar-thumb {
+  background: #d6d3cd;
+  border-radius: 999px;
+}
+
+.req-ticket.is-rail-item {
+  flex: 0 0 min(322px, 84%);
+  scroll-snap-align: start;
+}
+
+.req-list-card {
+  background: #ffffff;
+  border: 1px solid #e7e5e0;
+  border-radius: 22px;
+  overflow: hidden;
+  box-shadow: 0 2px 10px rgba(20, 20, 20, 0.04);
+}
+
+.req-list-row {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 12px 15px;
+  border-bottom: 1px solid #f0eee9;
+}
+
+.req-list-row:last-child {
+  border-bottom: none;
+}
+
+.req-list-monogram {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  background: #f5f4f1;
+  border: 1px solid #ebe8e2;
+  color: #141414;
+  font-size: 10.5px;
+  font-weight: 800;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.req-list-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.req-list-title-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+
+.req-list-title-row strong {
+  font-size: 13.5px;
+  font-weight: 800;
+  color: #141414;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.req-list-sub {
+  margin-top: 2px;
+  font-size: 11.5px;
+  color: #78716c;
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.req-list-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.req-row-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.req-row-btn {
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.req-row-btn.is-outline {
+  background: #ffffff;
+  border: 1px solid #e2dfd9;
+  color: #44403c;
+}
+
+.req-row-btn.is-primary {
+  background: #141414;
+  border: 1px solid #141414;
+  color: #ffffff;
+}
+
+.req-row-btn.is-danger {
+  background: #dc2626;
+  border: 1px solid #dc2626;
+  color: #ffffff;
+}
+
+.req-list-foot {
+  width: 100%;
+  height: 42px;
+  border: none;
+  border-top: 1px solid #f0eee9;
+  background: #faf9f7;
+  color: #141414;
+  font-size: 12.5px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  cursor: pointer;
+}
+
+.req-list-foot:hover {
+  background: #f5f4f1;
+}
+
+@media (max-width: 680px) {
+  .req-rail-nav {
+    display: none;
+  }
+  .req-list-status {
+    display: none;
+  }
+  .req-list-row {
+    flex-wrap: wrap;
+    padding: 12px 13px;
+  }
+  .req-list-right {
+    width: 100%;
+    justify-content: flex-end;
+    padding-top: 2px;
+  }
+}
+
 @media (max-width: 480px) {
   .req-ticket {
     padding: 14px 15px 15px;
