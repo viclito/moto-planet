@@ -89,15 +89,22 @@ button, input, select, textarea { font-family: inherit; }
 .auth-brand { text-align: center; margin-bottom: 4px; }
 
 .brand-mark {
-  width: 56px;
-  height: 56px;
+  width: 68px;
+  height: 68px;
   border-radius: 18px;
   margin: 0 auto 12px;
   display: grid;
   place-items: center;
-  background: var(--teal-grad);
-  color: #fff;
-  box-shadow: 0 10px 22px rgba(36, 164, 139, 0.28);
+  background: #141414;
+  overflow: hidden;
+  box-shadow: 0 12px 26px rgba(20, 20, 20, 0.22);
+}
+
+.brand-mark img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
 }
 
 .auth-brand h1 {
@@ -2266,6 +2273,15 @@ button, input, select, textarea { font-family: inherit; }
   display: grid;
   place-items: center;
   flex-shrink: 0;
+  overflow: hidden;
+  padding: 5px;
+}
+
+.floor-logo-circle img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
 }
 
 .floor-brand-name {

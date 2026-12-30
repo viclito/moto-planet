@@ -857,7 +857,7 @@ export function Dashboard({ session, onSignOut }: DashboardProps) {
         <header className="floor-header">
           <div className="floor-brand">
             <div className="floor-logo-circle">
-              <Bike size={22} strokeWidth={2.2} />
+              <img src="/mp-logo-mark.svg" alt="Moto Planet" />
             </div>
             <div>
               <div className="floor-brand-name">Moto Planet</div>
@@ -881,11 +881,16 @@ export function Dashboard({ session, onSignOut }: DashboardProps) {
         </header>
       ) : (
         <header className="greeting-bar">
-          <div>
-            <h1 className="greeting-title">Hello, {firstName}</h1>
-            <div className="greeting-loc">
-              <MapPin size={13} color="var(--orange-burnt)" />
-              <span>Moto Planet · Marthandam</span>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 11 }}>
+            <div className="floor-logo-circle" style={{ width: 42, height: 42 }}>
+              <img src="/mp-logo-mark.svg" alt="Moto Planet" />
+            </div>
+            <div>
+              <h1 className="greeting-title">Hello, {firstName}</h1>
+              <div className="greeting-loc">
+                <MapPin size={13} color="var(--orange-burnt)" />
+                <span>Moto Planet · Marthandam</span>
+              </div>
             </div>
           </div>
 

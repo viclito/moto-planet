@@ -1,6 +1,5 @@
 import { StrictMode, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { Wrench } from 'lucide-react';
 import './index.css';
 import App from './App';
 import { ensureGoogleAuthInitialized } from './net/googleAuth';
@@ -34,7 +33,7 @@ function OAuthPopupCallback() {
       <div className="auth-card" style={{ textAlign: 'center' }}>
         <div className="auth-brand" style={{ marginBottom: error ? 16 : 0 }}>
           <div className="brand-mark">
-            <Wrench size={24} strokeWidth={2.4} />
+            <img src="/mp-logo.svg" alt="Moto Planet" />
           </div>
           <h1>Moto Planet</h1>
           <p>{error ?? 'Completing Google Sign-In...'}</p>

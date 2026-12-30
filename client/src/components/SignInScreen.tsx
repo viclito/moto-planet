@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { Eye, EyeOff, Wrench, X } from 'lucide-react';
+import { Eye, EyeOff, X } from 'lucide-react';
 import {
   apiUrl,
   loginWithGoogleIdToken,
@@ -78,7 +78,7 @@ export function SignInScreen({ onAuthenticated }: SignInScreenProps) {
       <div className="auth-card">
         <div className="auth-brand">
           <div className="brand-mark">
-            <Wrench size={24} strokeWidth={2.4} />
+            <img src="/mp-logo.svg" alt="Moto Planet" />
           </div>
           <h1>Moto Planet</h1>
           <p>Work &amp; Service · Keezh Pammam, Marthandam</p>
