@@ -3783,12 +3783,14 @@ a.settings-row:hover {
 
 /* ---------- Refined Unified Header & Unclipped Emblem ---------- */
 .app-header {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   align-items: center;
-  justify-content: space-between;
   gap: 12px;
   min-height: 48px;
   padding: 2px 0;
+  position: relative;
+  z-index: 30;
 }
 
 .header-brand {
@@ -3796,6 +3798,11 @@ a.settings-row:hover {
   align-items: center;
   gap: 12px;
   min-width: 0;
+  justify-self: start;
+}
+
+.app-header .desktop-nav {
+  justify-self: center;
 }
 
 .header-brand-text {
@@ -3804,6 +3811,13 @@ a.settings-row:hover {
 
 .header-brand-text .greeting-title,
 .header-brand-text .floor-brand-name {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.header-brand-text .greeting-loc,
+.header-brand-text .floor-brand-sub {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -3834,77 +3848,214 @@ a.settings-row:hover {
   align-items: center;
   gap: 8px;
   flex-shrink: 0;
+  justify-self: end;
 }
 
-.header-req-btn {
-  height: 42px;
+/* ---------- Notification Bell & Popover ---------- */
+.notif-wrap {
+  position: relative;
+}
+
+.notif-bell-btn {
+  position: relative;
+}
+
+.notif-bell-btn.is-open {
+  background: var(--tile);
+  border-color: var(--border-strong);
+}
+
+.notif-bell-badge {
+  position: absolute;
+  top: -3px;
+  right: -3px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--orange-bright);
+  color: #141414;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 2px solid var(--canvas);
+  box-shadow: 0 2px 6px rgba(20, 20, 20, 0.16);
+}
+
+.notif-popover {
+  position: absolute;
+  top: calc(100% + 10px);
+  right: 0;
+  width: min(320px, calc(100vw - 28px));
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  box-shadow: 0 18px 40px rgba(20, 20, 20, 0.16);
+  overflow: hidden;
+  z-index: 55;
+}
+
+.notif-popover-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 13px 16px;
+  border-bottom: 1px solid var(--border);
+  font-size: 13.5px;
+}
+
+.notif-sync-dot {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--ink-muted);
+}
+
+.notif-sync-dot::before {
+  content: '';
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: var(--ink-soft);
+}
+
+.notif-sync-dot.is-online::before {
+  background: #16a34a;
+}
+
+.notif-popover-list {
+  display: flex;
+  flex-direction: column;
+  padding: 6px;
+  gap: 4px;
+}
+
+.notif-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 10px;
+  border: 1px solid transparent;
+  border-radius: 14px;
+  background: transparent;
+  cursor: pointer;
+  text-align: left;
+  color: var(--ink);
+  transition: background 0.14s ease, border-color 0.14s ease;
+}
+
+.notif-item:hover {
+  background: var(--tile);
+}
+
+.notif-item.is-highlight {
+  background: #fff7f1;
+  border-color: rgba(255, 122, 26, 0.28);
+}
+
+.notif-item.is-danger {
+  background: #fef2f2;
+  border-color: rgba(220, 38, 38, 0.22);
+}
+
+.notif-item-icon {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: var(--tile);
+  color: var(--ink-muted);
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.notif-item-icon.is-orange {
+  background: rgba(255, 122, 26, 0.16);
+  color: var(--orange-burnt);
+}
+
+.notif-item-icon.is-red {
+  background: rgba(220, 38, 38, 0.14);
+  color: var(--danger);
+}
+
+.notif-item-copy {
+  flex: 1;
+  min-width: 0;
+}
+
+.notif-item-copy strong {
+  display: block;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.notif-item-copy small {
+  display: block;
+  font-size: 11.5px;
+  color: var(--ink-muted);
+  font-weight: 500;
+}
+
+.notif-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 20px 16px;
+  text-align: center;
+  font-size: 12.5px;
+  color: var(--ink-muted);
+  font-weight: 500;
+}
+
+.notif-popover-foot {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 10px 12px;
+  border-top: 1px solid var(--border);
+  background: var(--canvas);
+}
+
+.notif-foot-btn {
+  height: 32px;
   padding: 0 12px;
   border-radius: 999px;
   border: 1px solid var(--border);
   background: var(--surface);
   color: var(--ink);
-  font-size: 13px;
+  font-size: 12px;
   font-weight: 700;
   display: inline-flex;
   align-items: center;
-  gap: 7px;
+  gap: 5px;
   cursor: pointer;
-  box-shadow: var(--shadow-soft);
-  transition: border-color 0.15s ease, background 0.15s ease;
-  flex-shrink: 0;
 }
 
-.header-req-btn:hover {
+.notif-foot-btn:hover {
   background: var(--tile);
 }
 
-.header-req-btn.is-active {
+.notif-foot-btn.is-primary {
   background: var(--carbon);
   border-color: var(--carbon);
   color: #fff;
 }
 
-.header-req-btn.has-new:not(.is-active) {
-  border-color: var(--orange-bright);
-  background: #fff7f1;
-}
-
-.header-req-badge {
-  min-width: 20px;
-  height: 20px;
-  padding: 0 6px;
-  border-radius: 999px;
-  background: var(--tile);
-  color: var(--ink-muted);
-  font-family: var(--font-mono);
-  font-size: 11px;
-  font-weight: 800;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.header-req-btn.is-active .header-req-badge {
-  background: rgba(255, 255, 255, 0.18);
-  color: #fff;
-}
-
-.header-req-btn.has-new .header-req-badge {
-  background: var(--orange-bright);
-  color: #141414;
-}
-
-@media (max-width: 860px) {
-  .header-req-label {
-    display: none;
-  }
-  .header-req-btn {
-    padding: 0 10px;
-    gap: 5px;
-  }
-}
-
 @media (max-width: 720px) {
+  .app-header {
+    display: flex;
+    justify-content: space-between;
+  }
   .brand-logo-tile {
     width: 40px;
     height: 40px;
@@ -3919,10 +4070,9 @@ a.settings-row:hover {
     font-size: 12.5px;
   }
   .app-header .circle-btn,
-  .app-header .avatar-circle,
-  .app-header .header-req-btn {
+  .app-header .avatar-circle {
     height: 40px;
-    min-width: 40px;
+    width: 40px;
   }
 }
 

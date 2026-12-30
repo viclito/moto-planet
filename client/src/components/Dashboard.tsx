@@ -23,6 +23,7 @@ import {
   Pencil,
   Plus,
   Receipt,
+  RefreshCw,
   Search,
   Shield,
   Smartphone,
@@ -181,6 +182,8 @@ export function Dashboard({ session, onSignOut }: DashboardProps) {
   const [requests, setRequests] = useState<ServiceRequestDto[]>([]);
   const [arrivingRequest, setArrivingRequest] = useState<ServiceRequestDto | null>(null);
   const [decliningReqId, setDecliningReqId] = useState<string | null>(null);
+  const [showNotifMenu, setShowNotifMenu] = useState(false);
+  const notifWrapRef = useRef<HTMLDivElement | null>(null);
   const [summary, setSummary] = useState<ShopSummaryDto | null>(null);
   const [summaryRange, setSummaryRange] = useState<'DAY' | 'WEEK' | 'MONTH'>('DAY');
   const [parts, setParts] = useState<PartDto[]>([]);
@@ -363,6 +366,24 @@ export function Dashboard({ session, onSignOut }: DashboardProps) {
 
   const newRequests = useMemo(() => requests.filter((r) => r.status === 'NEW'), [requests]);
   const acceptedRequests = useMemo(() => requests.filter((r) => r.status === 'ACCEPTED'), [requests]);
+
+  useEffect(() => {
+    if (!showNotifMenu) return;
+    function onPointerDown(e: MouseEvent) {
+      if (notifWrapRef.current && !notifWrapRef.current.contains(e.target as Node)) {
+        setShowNotifMenu(false);
+      }
+    }
+    function onKeyDown(e: KeyboardEvent) {
+      if (e.key === 'Escape') setShowNotifMenu(false);
+    }
+    document.addEventListener('mousedown', onPointerDown);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', onPointerDown);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [showNotifMenu]);
 
   async function handleAcceptBooking(req: ServiceRequestDto) {
     setBusy(true);
@@ -927,10 +948,143 @@ export function Dashboard({ session, onSignOut }: DashboardProps) {
   }
 
   const maxBar = Math.max(1, ...(summary?.dailyBars.map((b) => b.deliveredCount) ?? [1]));
+  const alertCount = isStaff ? newRequests.length + overdueJobs.length : 0;
+
+  function renderNotificationsControl() {
+    return (
+      <div className="notif-wrap" ref={notifWrapRef}>
+        <button
+          type="button"
+          className={`circle-btn notif-bell-btn ${showNotifMenu ? 'is-open' : ''}`}
+          onClick={() => setShowNotifMenu((v) => !v)}
+          aria-label={alertCount > 0 ? `Notifications (${alertCount})` : 'Notifications'}
+          aria-expanded={showNotifMenu}
+          aria-haspopup="true"
+        >
+          <Bell size={18} color={alertCount > 0 || wsConnected ? 'var(--orange-burnt)' : 'var(--ink-muted)'} />
+          {alertCount > 0 && <span className="notif-bell-badge">{alertCount > 9 ? '9+' : alertCount}</span>}
+        </button>
+
+        {showNotifMenu && (
+          <div className="notif-popover" role="menu" aria-label="Notifications">
+            <div className="notif-popover-head">
+              <strong>Notifications</strong>
+              <span className={`notif-sync-dot ${wsConnected ? 'is-online' : ''}`}>
+                {wsConnected ? 'Live' : 'Syncing'}
+              </span>
+            </div>
+
+            <div className="notif-popover-list">
+              {isStaff && newRequests.length > 0 && (
+                <button
+                  type="button"
+                  className="notif-item is-highlight"
+                  onClick={() => {
+                    setShowNotifMenu(false);
+                    setFloorFilter('REQUESTS');
+                    setTab('floor');
+                  }}
+                >
+                  <span className="notif-item-icon is-orange"><Inbox size={15} /></span>
+                  <span className="notif-item-copy">
+                    <strong>
+                      {newRequests.length === 1
+                        ? '1 new booking request'
+                        : `${newRequests.length} new booking requests`}
+                    </strong>
+                    <small>Tap to accept or decline</small>
+                  </span>
+                  <ChevronRight size={15} color="var(--ink-soft)" />
+                </button>
+              )}
+
+              {isStaff && overdueJobs.length > 0 && (
+                <button
+                  type="button"
+                  className="notif-item is-danger"
+                  onClick={() => {
+                    setShowNotifMenu(false);
+                    setFloorFilter('OVERDUE');
+                    setTab('floor');
+                  }}
+                >
+                  <span className="notif-item-icon is-red"><AlertTriangle size={15} /></span>
+                  <span className="notif-item-copy">
+                    <strong>
+                      {overdueJobs.length === 1
+                        ? '1 bike past delivery ETA'
+                        : `${overdueJobs.length} bikes past delivery ETA`}
+                    </strong>
+                    <small>Tap to notify or extend time</small>
+                  </span>
+                  <ChevronRight size={15} color="var(--ink-soft)" />
+                </button>
+              )}
+
+              {isStaff && acceptedRequests.length > 0 && (
+                <button
+                  type="button"
+                  className="notif-item"
+                  onClick={() => {
+                    setShowNotifMenu(false);
+                    setFloorFilter('REQUESTS');
+                    setTab('floor');
+                  }}
+                >
+                  <span className="notif-item-icon"><Calendar size={15} /></span>
+                  <span className="notif-item-copy">
+                    <strong>
+                      {acceptedRequests.length === 1
+                        ? '1 accepted bike awaiting arrival'
+                        : `${acceptedRequests.length} accepted bikes awaiting arrival`}
+                    </strong>
+                    <small>Inspect &amp; check in when it arrives</small>
+                  </span>
+                  <ChevronRight size={15} color="var(--ink-soft)" />
+                </button>
+              )}
+
+              {(!isStaff || (newRequests.length === 0 && overdueJobs.length === 0 && acceptedRequests.length === 0)) && (
+                <div className="notif-empty">
+                  <CheckCircle2 size={20} color="var(--orange-burnt)" />
+                  <span>All caught up — no new requests or overdue bikes.</span>
+                </div>
+              )}
+            </div>
+
+            <div className="notif-popover-foot">
+              {isStaff && notifPermission === 'default' && (
+                <button
+                  type="button"
+                  className="notif-foot-btn"
+                  onClick={() => {
+                    void handleEnableAlerts();
+                  }}
+                >
+                  Enable Alerts
+                </button>
+              )}
+              <button
+                type="button"
+                className="notif-foot-btn is-primary"
+                onClick={() => {
+                  setShowNotifMenu(false);
+                  void refreshAll(summaryRange).then(() => setNotice('Synced latest shop data.'));
+                }}
+              >
+                <RefreshCw size={13} />
+                Refresh
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
+    );
+  }
 
   return (
     <div className="app-shell" style={tab === 'intake' ? { paddingBottom: 24 } : undefined}>
-      {/* Unified Refined Top Header */}
+      {/* Unified Symmetrical Top Header */}
       {tab === 'floor' ? (
         <header className="app-header">
           <div className="header-brand">
@@ -951,18 +1105,7 @@ export function Dashboard({ session, onSignOut }: DashboardProps) {
           </nav>
 
           <div className="header-actions">
-            {isStaff && (
-              <button
-                type="button"
-                className={`header-req-btn ${newRequests.length > 0 ? 'has-new' : ''} ${floorFilter === 'REQUESTS' ? 'is-active' : ''}`}
-                onClick={() => setFloorFilter(floorFilter === 'REQUESTS' ? 'ALL' : 'REQUESTS')}
-                aria-label={`Booking Requests (${requests.length})`}
-              >
-                <Inbox size={15} />
-                <span className="header-req-label">Requests</span>
-                <span className="header-req-badge">{requests.length}</span>
-              </button>
-            )}
+            {renderNotificationsControl()}
             {isStaff && (
               <button type="button" className="receive-top-btn" onClick={() => setTab('intake')}>
                 <Plus size={16} strokeWidth={2.6} />
@@ -994,24 +1137,7 @@ export function Dashboard({ session, onSignOut }: DashboardProps) {
           </nav>
 
           <div className="header-actions">
-            {isStaff && (
-              <button
-                type="button"
-                className={`header-req-btn ${newRequests.length > 0 ? 'has-new' : ''}`}
-                onClick={() => {
-                  setFloorFilter('REQUESTS');
-                  setTab('floor');
-                }}
-                aria-label={`Booking Requests (${requests.length})`}
-              >
-                <Inbox size={15} />
-                <span className="header-req-label">Requests</span>
-                <span className="header-req-badge">{requests.length}</span>
-              </button>
-            )}
-            <button type="button" className="circle-btn" onClick={() => refreshAll(summaryRange)} aria-label="Refresh">
-              <Bell size={18} color={wsConnected ? 'var(--orange-burnt)' : 'var(--ink-muted)'} />
-            </button>
+            {renderNotificationsControl()}
             <button type="button" className="avatar-circle" onClick={() => setTab('profile')} aria-label="Profile and settings">
               {firstName.slice(0, 1).toUpperCase()}
             </button>
