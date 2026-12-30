@@ -41,7 +41,7 @@ import {
 import {
   buildShopInfo,
   dataUrlToFile,
-  downloadBlob,
+  saveOrDownloadBlob,
   generateInvoiceImageBlob,
   generateInvoicePdfBlob,
   shareOrDownloadFiles,
@@ -515,8 +515,10 @@ export function DeliveryBillModal({
     setError(null);
     try {
       const { blob, filename } = await generateInvoicePdfBlob(job, settings, currency, invoicePhotos);
-      downloadBlob(blob, filename);
-      setInvoiceNotice(`Saved PDF invoice (${filename}).`);
+      const outcome = await saveOrDownloadBlob(blob, filename);
+      if (outcome !== 'cancelled') {
+        setInvoiceNotice(outcome === 'shared' ? `Opened share sheet for ${filename}.` : `Saved PDF invoice (${filename}).`);
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not generate PDF invoice.');
     } finally {
@@ -530,8 +532,10 @@ export function DeliveryBillModal({
     setError(null);
     try {
       const { blob, filename } = await generateInvoiceImageBlob(job, settings, currency);
-      downloadBlob(blob, filename);
-      setInvoiceNotice(`Saved bill photo (${filename}).`);
+      const outcome = await saveOrDownloadBlob(blob, filename);
+      if (outcome !== 'cancelled') {
+        setInvoiceNotice(outcome === 'shared' ? `Opened share sheet for ${filename}.` : `Saved bill photo (${filename}).`);
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not generate bill photo.');
     } finally {

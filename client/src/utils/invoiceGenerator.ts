@@ -1,3 +1,6 @@
+import { Capacitor } from '@capacitor/core';
+import { Directory, Filesystem } from '@capacitor/filesystem';
+import { Share } from '@capacitor/share';
 import type { ServiceJobDto, ShopSettingsDto } from '../net/motoNet';
 
 export interface InvoicePhoto {
@@ -825,6 +828,54 @@ export async function generateInvoiceImageBlob(
   return { blob, filename };
 }
 
+function blobToBase64(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onloadend = () => {
+      if (typeof reader.result !== 'string') {
+        reject(new Error('Could not encode file data.'));
+        return;
+      }
+      const commaIdx = reader.result.indexOf(',');
+      resolve(commaIdx >= 0 ? reader.result.slice(commaIdx + 1) : reader.result);
+    };
+    reader.onerror = () => reject(reader.error ?? new Error('Could not read file data.'));
+    reader.readAsDataURL(blob);
+  });
+}
+
+async function writeFileToCache(blob: Blob, filename: string): Promise<string> {
+  const safeName = filename.replace(/[^a-zA-Z0-9._-]/g, '-');
+  const data = await blobToBase64(blob);
+  const result = await Filesystem.writeFile({
+    path: `invoices/${safeName}`,
+    data,
+    directory: Directory.Cache,
+    recursive: true,
+  });
+  return result.uri;
+}
+
+export async function saveOrDownloadBlob(blob: Blob, filename: string): Promise<'saved' | 'shared' | 'downloaded' | 'cancelled'> {
+  if (Capacitor.isNativePlatform()) {
+    const uri = await writeFileToCache(blob, filename);
+    try {
+      await Share.share({
+        title: filename,
+        files: [uri],
+        dialogTitle: 'Save or Share Invoice',
+      });
+      return 'shared';
+    } catch (err) {
+      const msg = err instanceof Error ? err.message.toLowerCase() : '';
+      if (msg.includes('cancel')) return 'cancelled';
+      throw err;
+    }
+  }
+  downloadBlob(blob, filename);
+  return 'downloaded';
+}
+
 export function downloadBlob(blob: Blob, filename: string): void {
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
@@ -865,6 +916,25 @@ export async function shareOrDownloadFiles(
   title: string,
   text: string
 ): Promise<'shared' | 'downloaded' | 'cancelled'> {
+  if (Capacitor.isNativePlatform()) {
+    const uris: string[] = [];
+    for (const file of files) {
+      uris.push(await writeFileToCache(file, file.name));
+    }
+    try {
+      await Share.share({
+        title,
+        text,
+        files: uris,
+        dialogTitle: title,
+      });
+      return 'shared';
+    } catch (err) {
+      const msg = err instanceof Error ? err.message.toLowerCase() : '';
+      if (msg.includes('cancel')) return 'cancelled';
+      throw err;
+    }
+  }
   if (canShareFiles(files)) {
     try {
       await navigator.share({ files, title, text });
