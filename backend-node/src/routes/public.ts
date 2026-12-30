@@ -1,13 +1,36 @@
+import crypto from 'node:crypto';
 import { Hono } from 'hono';
+import { config } from '../config.js';
 import { query } from '../db.js';
 import {
   ACTIVE_WORK_STATUSES,
   HttpError,
+  isBlank,
+  isValidUuid,
   toIso,
   toNullableIso,
   toNullableNum,
   toNum,
 } from '../types.js';
+import { generateTrackingToken, normalizePhone } from './jobs.js';
+
+const ipBuckets = new Map<string, number[]>();
+const IP_WINDOW_MS = 15 * 60 * 1000;
+const IP_MAX_REQUESTS = 5;
+
+function checkIpRateLimit(ip: string): void {
+  const now = Date.now();
+  const recent = (ipBuckets.get(ip) ?? []).filter((ts) => now - ts < IP_WINDOW_MS);
+  if (recent.length >= IP_MAX_REQUESTS) {
+    throw new HttpError(429, 'Too many booking requests from this network. Please try again in a few minutes.');
+  }
+  recent.push(now);
+  ipBuckets.set(ip, recent);
+}
+
+function generateRequestCode(): string {
+  return `BK-${crypto.randomInt(1000, 10000)}`;
+}
 
 export const publicRoutes = new Hono();
 
@@ -114,6 +137,107 @@ publicRoutes.get('/shop', async (c) => {
   });
 });
 
+publicRoutes.post('/requests', async (c) => {
+  const body = (await c.req.json().catch(() => ({}))) as Record<string, unknown>;
+
+  // Honeypot spam trap — silently pretend success if a bot filled the hidden field
+  if (typeof body.website === 'string' && body.website.trim().length > 0) {
+    return c.json(
+      {
+        requestCode: 'BK-0000',
+        trackingToken: 'received',
+        trackingUrl: `${config.publicBaseUrl}/track`,
+        status: 'NEW',
+      },
+      201
+    );
+  }
+
+  const forwarded = c.req.header('x-forwarded-for') || c.req.header('x-real-ip') || 'local';
+  const ip = forwarded.split(',')[0].trim() || 'local';
+  checkIpRateLimit(ip);
+
+  if (isBlank(body.customerName) || isBlank(body.customerPhone)) {
+    throw new HttpError(400, 'Please enter your name and WhatsApp number.');
+  }
+  const phoneDigits = String(body.customerPhone).replace(/\D/g, '');
+  if (phoneDigits.length < 10) {
+    throw new HttpError(400, 'Enter a valid 10-digit WhatsApp mobile number.');
+  }
+  if (isBlank(body.make) || isBlank(body.model)) {
+    throw new HttpError(400, 'Please enter your bike brand and model.');
+  }
+  const complaints = typeof body.complaints === 'string' ? body.complaints.trim() : '';
+  if (complaints.length < 3) {
+    throw new HttpError(400, 'Please describe the service needed or complaint.');
+  }
+  const expectedArrivalAt = toNullableIso(body.expectedArrivalAt);
+  if (!expectedArrivalAt) {
+    throw new HttpError(400, 'Please pick your expected arrival date.');
+  }
+
+  const normalizedPhone = normalizePhone(String(body.customerPhone));
+  const activeForPhone = await query<{ cnt: string }>(
+    `SELECT COUNT(*)::text AS cnt FROM service_requests
+     WHERE customer_phone = $1 AND status IN ('NEW', 'ACCEPTED') AND created_at > NOW() - INTERVAL '24 hours'`,
+    [normalizedPhone]
+  );
+  if (Number(activeForPhone.rows[0]?.cnt ?? '0') >= 3) {
+    throw new HttpError(429, 'You already have 3 active bookings. Call or WhatsApp the shop for changes.');
+  }
+
+  let packageId: string | null = null;
+  if (typeof body.packageId === 'string' && isValidUuid(body.packageId)) {
+    const pkg = await query('SELECT id FROM service_packages WHERE id = $1 LIMIT 1', [body.packageId]);
+    if (pkg.rowCount && pkg.rowCount > 0) packageId = body.packageId;
+  }
+
+  const id = crypto.randomUUID();
+  const requestCode = generateRequestCode();
+  const trackingToken = generateTrackingToken();
+  const plateNumber =
+    typeof body.plateNumber === 'string' && body.plateNumber.trim()
+      ? body.plateNumber.trim().toUpperCase().slice(0, 32)
+      : null;
+  const arrivalSlot =
+    typeof body.arrivalSlot === 'string' && body.arrivalSlot.trim()
+      ? body.arrivalSlot.trim().slice(0, 40)
+      : null;
+
+  await query(
+    `INSERT INTO service_requests
+       (id, request_code, tracking_token, customer_name, customer_phone, make, model, plate_number,
+        complaints, package_id, expected_arrival_at, arrival_slot, status, created_at, updated_at)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, 'NEW', NOW(), NOW())`,
+    [
+      id,
+      requestCode,
+      trackingToken,
+      String(body.customerName).trim().slice(0, 120),
+      normalizedPhone,
+      String(body.make).trim().slice(0, 60),
+      String(body.model).trim().slice(0, 80),
+      plateNumber,
+      complaints.slice(0, 1200),
+      packageId,
+      expectedArrivalAt,
+      arrivalSlot,
+    ]
+  );
+
+  return c.json(
+    {
+      requestCode,
+      trackingToken,
+      trackingUrl: `${config.publicBaseUrl}/track/${trackingToken}`,
+      status: 'NEW',
+      expectedArrivalAt,
+      arrivalSlot,
+    },
+    201
+  );
+});
+
 publicRoutes.get('/track/:token', async (c) => {
   const token = (c.req.param('token') || '').trim();
   if (token.length < 8) {
@@ -130,7 +254,53 @@ publicRoutes.get('/track/:token', async (c) => {
   );
   const job = jobRes.rows[0];
   if (!job) {
-    throw new HttpError(404, 'Tracking link not found.');
+    // Check pre-arrival booking requests sharing the same tracking token (zero PII!)
+    const reqRes = await query(
+      `SELECT sr.*, sp.name AS package_name
+       FROM service_requests sr
+       LEFT JOIN service_packages sp ON sp.id = sr.package_id
+       WHERE sr.tracking_token = $1
+       LIMIT 1`,
+      [token]
+    );
+    const sr = reqRes.rows[0];
+    if (!sr) {
+      throw new HttpError(404, 'Tracking link not found.');
+    }
+    const sRes = await query('SELECT * FROM shop_settings WHERE id = 1 LIMIT 1');
+    const s = sRes.rows[0];
+    return c.json({
+      kind: 'BOOKING',
+      requestCode: sr.request_code,
+      jobCode: sr.request_code,
+      bikeLabel: `${sr.make} ${sr.model}`.trim(),
+      plateNumber: sr.plate_number ?? null,
+      title: sr.complaints,
+      complaints: sr.complaints,
+      packageName: sr.package_name ?? null,
+      bookingStatus: sr.status,
+      status: sr.status,
+      expectedArrivalAt: toIso(sr.expected_arrival_at),
+      arrivalSlot: sr.arrival_slot ?? null,
+      staffNote: sr.staff_note ?? null,
+      acceptedAt: toNullableIso(sr.accepted_at),
+      createdAt: toIso(sr.created_at),
+      receivedAt: null,
+      promisedAt: null,
+      deliveredAt: null,
+      estimatedCost: null,
+      discountAmount: 0,
+      totalAmount: 0,
+      gstAmount: 0,
+      paymentStatus: 'UNPAID',
+      timeline: [],
+      items: [],
+      shopName: s?.shop_name ?? 'Moto Planet - Work & Service',
+      shopNameTamil: s?.shop_name_tamil ?? 'மோட்டோ பிளானட்',
+      shopLocation: s?.location ?? 'Keezh Pammam, Marthandam',
+      shopPhone: s?.phone_whatsapp ?? '+916382073358',
+      currencySymbol: s?.currency_symbol ?? '₹',
+    });
   }
 
   const [settingsRes, eventsRes, itemsRes] = await Promise.all([
@@ -150,6 +320,7 @@ publicRoutes.get('/track/:token', async (c) => {
 
   // Zero customer phone/PII exposed on public tracking endpoint
   return c.json({
+    kind: 'JOB',
     jobCode: job.job_code,
     bikeLabel,
     title: job.title,

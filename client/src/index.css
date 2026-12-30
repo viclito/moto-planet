@@ -3674,3 +3674,109 @@ a.settings-row:hover {
   .site-track-row button { padding: 12px 18px; }
   .site-section { padding: 36px 0; }
 }
+
+/* ---------- Customer Booking Requests Queue ---------- */
+.req-home-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  background: var(--carbon);
+  color: #fff;
+  border-radius: 20px;
+  padding: 13px 16px;
+  box-shadow: 0 8px 20px rgba(20, 20, 20, 0.14);
+}
+.req-home-banner-lead {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+}
+.req-home-banner-lead strong {
+  display: block;
+  font-size: 13.5px;
+  font-weight: 800;
+}
+.req-home-banner-lead small {
+  display: block;
+  font-size: 11.5px;
+  color: var(--carbon-muted);
+}
+.req-dot-pulse {
+  width: 10px;
+  height: 10px;
+  border-radius: 999px;
+  background: var(--orange-bright);
+  box-shadow: 0 0 0 4px rgba(255, 122, 26, 0.24);
+  flex-shrink: 0;
+}
+.filter-pill-btn.has-new-req:not(.active) {
+  border-color: var(--orange-bright);
+  background: var(--orange-soft);
+  color: var(--orange-burnt);
+}
+.req-pill-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: var(--orange-bright);
+  display: inline-block;
+}
+.req-sections {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+.req-group {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.req-group-head {
+  font-size: 12px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--ink-muted);
+  padding-left: 4px;
+}
+.req-card-new {
+  border-color: rgba(255, 122, 26, 0.45);
+}
+.req-card-accepted {
+  border-color: var(--border);
+}
+.req-complaint-box {
+  background: var(--tile);
+  border-radius: 12px;
+  padding: 9px 11px;
+  font-size: 12.5px;
+  color: var(--ink);
+  font-weight: 500;
+  line-height: 1.4;
+}
+.status-dot-pill.is-req-new {
+  background: var(--orange-soft);
+  color: var(--orange-burnt);
+}
+.status-dot-pill.is-req-new .s-dot {
+  background: var(--orange-bright);
+}
+.status-dot-pill.is-req-accepted {
+  background: #eef6ff;
+  color: #1d4ed8;
+}
+.status-dot-pill.is-req-accepted .s-dot {
+  background: #2563eb;
+}
+.req-arrived-summary {
+  background: var(--tile);
+  border-radius: 14px;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.req-arrived-summary strong { font-size: 15px; color: var(--ink); }
+.req-arrived-summary span { font-size: 12px; color: var(--ink-muted); font-weight: 600; }
+.req-arrived-summary p { margin: 4px 0 0; font-size: 12.5px; color: var(--ink); }

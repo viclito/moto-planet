@@ -34,12 +34,15 @@ import {
   X,
 } from 'lucide-react';
 import {
+  acceptRequest,
   apiUrl,
   createMechanic,
   createPart,
+  declineRequest,
   deleteMyAccountApi,
   deletePackage,
   deletePartCategory,
+  getRequestWhatsappLink,
   getShopSettings,
   getShopSummary,
   getWhatsappLink,
@@ -50,6 +53,7 @@ import {
   listPackages,
   listParts,
   listPriceAudit,
+  listRequests,
   removeMechanic,
   renamePartCategory,
   updateMechanic,
@@ -68,11 +72,13 @@ import {
   type PackageDto,
   type PartDto,
   type ServiceJobDto,
+  type ServiceRequestDto,
   type ShopSettingsDto,
   type ShopSummaryDto,
 } from '../net/motoNet';
 import { connectJobUpdates } from '../net/realtime';
 import { AddPackageModal } from './AddPackageModal';
+import { BikeArrivedModal } from './BikeArrivedModal';
 import { DeliveryBillModal } from './DeliveryBillModal';
 import { IntakeView } from './IntakeView';
 
@@ -170,6 +176,8 @@ export function Dashboard({ session, onSignOut }: DashboardProps) {
   const [tab, setTab] = useState<TabKey>('home');
   const [profileSection, setProfileSection] = useState<ProfileSection>(isAdmin ? 'stats' : 'settings');
   const [jobs, setJobs] = useState<ServiceJobDto[]>([]);
+  const [requests, setRequests] = useState<ServiceRequestDto[]>([]);
+  const [arrivingRequest, setArrivingRequest] = useState<ServiceRequestDto | null>(null);
   const [summary, setSummary] = useState<ShopSummaryDto | null>(null);
   const [summaryRange, setSummaryRange] = useState<'DAY' | 'WEEK' | 'MONTH'>('DAY');
   const [parts, setParts] = useState<PartDto[]>([]);
@@ -194,7 +202,7 @@ export function Dashboard({ session, onSignOut }: DashboardProps) {
   // Home & Floor filters
   const [searchHome, setSearchHome] = useState('');
   const [selectedJobType, setSelectedJobType] = useState<JobType | 'ALL'>('ALL');
-  const [floorFilter, setFloorFilter] = useState<'ALL' | 'OVERDUE' | 'BAY' | 'PARTS' | 'READY' | 'DONE'>('ALL');
+  const [floorFilter, setFloorFilter] = useState<'ALL' | 'REQUESTS' | 'OVERDUE' | 'BAY' | 'PARTS' | 'READY' | 'DONE'>('ALL');
   const [selectedJob, setSelectedJob] = useState<ServiceJobDto | null>(null);
 
   // Catalog state
@@ -251,13 +259,14 @@ export function Dashboard({ session, onSignOut }: DashboardProps) {
   async function refreshAll(range = summaryRange) {
     setError(null);
     try {
-      const [jobRows, partRows, modelRows, pkgRows, mechRows, shopCfg] = await Promise.all([
+      const [jobRows, partRows, modelRows, pkgRows, mechRows, shopCfg, reqData] = await Promise.all([
         listJobs(session.accessToken),
         listParts(session.accessToken),
         listBikeModels(session.accessToken),
         listPackages(session.accessToken),
         listMechanics(session.accessToken),
         getShopSettings(session.accessToken),
+        isStaff ? listRequests(session.accessToken).catch(() => null) : Promise.resolve(null),
       ]);
       setJobs(jobRows);
       setParts(partRows);
@@ -265,6 +274,7 @@ export function Dashboard({ session, onSignOut }: DashboardProps) {
       setPackages(pkgRows);
       setMechanics(mechRows);
       setSettings(shopCfg);
+      if (reqData) setRequests(reqData.requests);
       if (isAdmin) {
         const [sum, audit] = await Promise.all([
           getShopSummary(session.accessToken, range),
@@ -323,6 +333,70 @@ export function Dashboard({ session, onSignOut }: DashboardProps) {
     const id = window.setInterval(() => setClockTick((t) => t + 1), 60000);
     return () => window.clearInterval(id);
   }, []);
+
+  // Poll incoming customer booking requests every 5s while tab is visible
+  useEffect(() => {
+    if (!isStaff) return;
+    let cancelled = false;
+    const pollReqs = () => {
+      if (cancelled || document.visibilityState !== 'visible') return;
+      listRequests(session.accessToken)
+        .then((res) => {
+          if (!cancelled) setRequests(res.requests);
+        })
+        .catch(() => {});
+    };
+    const id = window.setInterval(pollReqs, 5000);
+    const onVis = () => {
+      if (document.visibilityState === 'visible') pollReqs();
+    };
+    document.addEventListener('visibilitychange', onVis);
+    return () => {
+      cancelled = true;
+      window.clearInterval(id);
+      document.removeEventListener('visibilitychange', onVis);
+    };
+  }, [isStaff, session.accessToken]);
+
+  const newRequests = useMemo(() => requests.filter((r) => r.status === 'NEW'), [requests]);
+  const acceptedRequests = useMemo(() => requests.filter((r) => r.status === 'ACCEPTED'), [requests]);
+
+  async function handleAcceptBooking(req: ServiceRequestDto) {
+    setBusy(true);
+    setError(null);
+    try {
+      const updated = await acceptRequest(session.accessToken, req.id);
+      setRequests((prev) => prev.map((r) => (r.id === updated.id ? updated : r)));
+      setNotice(`Accepted ${updated.requestCode} — awaiting ${updated.customerName}'s arrival.`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not accept booking.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleDeclineBooking(req: ServiceRequestDto) {
+    setBusy(true);
+    setError(null);
+    try {
+      await declineRequest(session.accessToken, req.id);
+      setRequests((prev) => prev.filter((r) => r.id !== req.id));
+      setNotice(`Declined booking ${req.requestCode}.`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not decline booking.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleRequestWhatsapp(req: ServiceRequestDto) {
+    try {
+      const wa = await getRequestWhatsappLink(session.accessToken, req.id);
+      window.open(wa.url, '_blank', 'noopener,noreferrer');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not open WhatsApp.');
+    }
+  }
 
   const activeCounts = useMemo(() => {
     const map: Record<string, number> = { ALL: 0 };
@@ -932,6 +1006,34 @@ export function Dashboard({ session, onSignOut }: DashboardProps) {
         </div>
       ) : tab === 'home' ? (
         <>
+          {/* Incoming Customer Booking Requests Banner */}
+          {isStaff && newRequests.length > 0 && (
+            <section className="req-home-banner" role="status">
+              <div className="req-home-banner-lead">
+                <span className="req-dot-pulse" aria-hidden="true" />
+                <div>
+                  <strong>
+                    {newRequests.length === 1
+                      ? '1 new customer booking request'
+                      : `${newRequests.length} new customer booking requests`}
+                  </strong>
+                  <small>Review and accept before the bike arrives.</small>
+                </div>
+              </div>
+              <button
+                type="button"
+                className="overdue-action-btn solid"
+                style={{ background: 'var(--orange-bright)', color: '#141414', borderColor: 'transparent' }}
+                onClick={() => {
+                  setFloorFilter('REQUESTS');
+                  setTab('floor');
+                }}
+              >
+                View Requests
+              </button>
+            </section>
+          )}
+
           {/* Overdue Delivery Alert Banner */}
           {isStaff && overdueJobs.length > 0 && (
             <section className="overdue-banner" role="alert">
@@ -1186,6 +1288,7 @@ export function Dashboard({ session, onSignOut }: DashboardProps) {
           <section className="filter-pill-row" aria-label="Floor status filter">
             {([
               ['ALL', `All (${floorCounts.all})`],
+              ...(isStaff ? [['REQUESTS', `Requests (${requests.length})`] as const] : []),
               ...(floorCounts.overdue > 0 ? [['OVERDUE', `Overdue (${floorCounts.overdue})`] as const] : []),
               ['BAY', 'In Bay'],
               ['PARTS', 'Waiting Parts'],
@@ -1195,16 +1298,169 @@ export function Dashboard({ session, onSignOut }: DashboardProps) {
               <button
                 key={key}
                 type="button"
-                className={`filter-pill-btn ${key === 'OVERDUE' ? 'is-overdue-pill' : ''} ${floorFilter === key ? 'active' : ''}`}
+                className={`filter-pill-btn ${key === 'OVERDUE' ? 'is-overdue-pill' : ''} ${key === 'REQUESTS' && newRequests.length > 0 ? 'has-new-req' : ''} ${floorFilter === key ? 'active' : ''}`}
                 onClick={() => setFloorFilter(key)}
               >
+                {key === 'REQUESTS' && newRequests.length > 0 && <span className="req-pill-dot" aria-hidden="true" />}
                 {label}
               </button>
             ))}
           </section>
 
-          {/* Job Cards */}
-          {visibleJobs.length === 0 ? (
+          {/* Requests Queue OR Normal Job Cards */}
+          {floorFilter === 'REQUESTS' ? (
+            requests.length === 0 ? (
+              <div className="empty-bikes-card">
+                <div className="empty-icon-circle">
+                  <Calendar size={24} strokeWidth={2.1} />
+                </div>
+                <p style={{ margin: 0, color: 'var(--ink-muted)', fontSize: 14, fontWeight: 500 }}>
+                  No pending customer booking requests right now.
+                </p>
+              </div>
+            ) : (
+              <div className="req-sections">
+                {newRequests.length > 0 && (
+                  <div className="req-group">
+                    <div className="req-group-head">
+                      <span>New Requests ({newRequests.length})</span>
+                    </div>
+                    <div className="jobs-list">
+                      {newRequests.map((req) => (
+                        <article key={req.id} className="floor-job-card req-card-new">
+                          <div className="floor-job-head">
+                            <div>
+                              <h3 className="floor-job-bike">{req.bikeLabel}</h3>
+                              <div className="floor-job-plate mono">
+                                {req.requestCode}{req.plateNumber ? ` · ${req.plateNumber}` : ''}
+                              </div>
+                            </div>
+                            <span className="status-dot-pill is-req-new">
+                              <span className="s-dot" />
+                              New
+                            </span>
+                          </div>
+                          <div className="floor-job-desc">
+                            <strong>{req.customerName}</strong> · {req.customerPhone}
+                          </div>
+                          <div className="req-complaint-box">{req.complaints}</div>
+                          {req.packageName && (
+                            <span className="badge badge-muted" style={{ alignSelf: 'flex-start' }}>
+                              Package: {req.packageName}
+                            </span>
+                          )}
+                          <div className="floor-job-eta" style={{ marginTop: 2 }}>
+                            <Clock size={13} />
+                            Arrival:{' '}
+                            {new Date(req.expectedArrivalAt).toLocaleDateString('en-IN', {
+                              day: 'numeric',
+                              month: 'short',
+                            })}
+                            {req.arrivalSlot ? ` · ${req.arrivalSlot}` : ''}
+                          </div>
+                          <div className="floor-job-foot">
+                            <div className="floor-job-actions" style={{ width: '100%', justifyContent: 'space-between' }}>
+                              <div style={{ display: 'flex', gap: 6 }}>
+                                <button
+                                  type="button"
+                                  className="wa-square-btn"
+                                  aria-label={`WhatsApp ${req.customerName}`}
+                                  onClick={() => void handleRequestWhatsapp(req)}
+                                >
+                                  <MessageCircle size={17} />
+                                </button>
+                                {isAdmin && (
+                                  <button
+                                    type="button"
+                                    className="btn-ghost"
+                                    style={{ height: 38, fontSize: 12 }}
+                                    disabled={busy}
+                                    onClick={() => void handleDeclineBooking(req)}
+                                  >
+                                    Decline
+                                  </button>
+                                )}
+                              </div>
+                              <button
+                                type="button"
+                                className="open-job-btn"
+                                style={{ background: 'var(--orange-bright)', color: '#141414' }}
+                                disabled={busy}
+                                onClick={() => void handleAcceptBooking(req)}
+                              >
+                                Accept Booking
+                              </button>
+                            </div>
+                          </div>
+                        </article>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {acceptedRequests.length > 0 && (
+                  <div className="req-group">
+                    <div className="req-group-head">
+                      <span>Accepted — Awaiting Arrival ({acceptedRequests.length})</span>
+                    </div>
+                    <div className="jobs-list">
+                      {acceptedRequests.map((req) => (
+                        <article key={req.id} className="floor-job-card req-card-accepted">
+                          <div className="floor-job-head">
+                            <div>
+                              <h3 className="floor-job-bike">{req.bikeLabel}</h3>
+                              <div className="floor-job-plate mono">
+                                {req.requestCode}{req.plateNumber ? ` · ${req.plateNumber}` : ''}
+                              </div>
+                            </div>
+                            <span className="status-dot-pill is-req-accepted">
+                              <span className="s-dot" />
+                              Awaiting Bike
+                            </span>
+                          </div>
+                          <div className="floor-job-desc">
+                            <strong>{req.customerName}</strong> · {req.customerPhone}
+                          </div>
+                          <div className="req-complaint-box">{req.complaints}</div>
+                          <div className="floor-job-eta">
+                            <Calendar size={13} />
+                            Expected:{' '}
+                            {new Date(req.expectedArrivalAt).toLocaleDateString('en-IN', {
+                              day: 'numeric',
+                              month: 'short',
+                            })}
+                            {req.arrivalSlot ? ` · ${req.arrivalSlot}` : ''}
+                          </div>
+                          <div className="floor-job-foot">
+                            <div className="floor-job-actions" style={{ width: '100%', justifyContent: 'space-between' }}>
+                              <button
+                                type="button"
+                                className="wa-square-btn"
+                                aria-label={`WhatsApp ${req.customerName}`}
+                                onClick={() => void handleRequestWhatsapp(req)}
+                              >
+                                <MessageCircle size={17} />
+                              </button>
+                              <button
+                                type="button"
+                                className="open-job-btn"
+                                style={{ background: 'var(--carbon)', color: '#fff' }}
+                                disabled={busy}
+                                onClick={() => setArrivingRequest(req)}
+                              >
+                                <CheckCircle2 size={14} />
+                                Bike Arrived
+                              </button>
+                            </div>
+                          </div>
+                        </article>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+            )
+          ) : visibleJobs.length === 0 ? (
             <div className="empty-bikes-card">
               <div className="empty-icon-circle">
                 <Bike size={26} strokeWidth={2.1} />
@@ -2390,6 +2646,25 @@ export function Dashboard({ session, onSignOut }: DashboardProps) {
             </div>
           )}
         </section>
+      )}
+
+      {/* Bike Arrived Check-In Modal */}
+      {arrivingRequest && (
+        <BikeArrivedModal
+          token={session.accessToken}
+          request={arrivingRequest}
+          mechanics={mechanics}
+          currency={currency}
+          onClose={() => setArrivingRequest(null)}
+          onCheckedIn={(updatedReq, createdJob) => {
+            setArrivingRequest(null);
+            setRequests((prev) => prev.filter((r) => r.id !== updatedReq.id));
+            setJobs((prev) => (prev.some((j) => j.id === createdJob.id) ? prev : [createdJob, ...prev]));
+            setFloorFilter('ALL');
+            setNotice(`${createdJob.vehicleLabel ?? 'Bike'} (${createdJob.plateNumber ?? createdJob.jobCode}) moved to Floor!`);
+            if (isAdmin) getShopSummary(session.accessToken, summaryRange).then(setSummary).catch(() => {});
+          }}
+        />
       )}
 
       {/* Job Detail Sheet (DocSpot Right Phone) */}

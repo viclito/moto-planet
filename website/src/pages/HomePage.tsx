@@ -223,9 +223,14 @@ export function HomePage({ onNavigate }: HomePageProps) {
             <a href="#contacts">Contacts</a>
           </nav>
 
-          <button type="button" className="ed-header-cta" onClick={() => onNavigate('/track')}>
-            Track Your Bike
-          </button>
+          <div className="ed-header-actions">
+            <button type="button" className="ed-header-cta-ghost" onClick={() => onNavigate('/book')}>
+              Book Service
+            </button>
+            <button type="button" className="ed-header-cta" onClick={() => onNavigate('/track')}>
+              Track Bike
+            </button>
+          </div>
         </div>
       </header>
 
@@ -264,6 +269,14 @@ export function HomePage({ onNavigate }: HomePageProps) {
               priced transparently, and trackable live on WhatsApp. Run by {shop.proprietorName}.
             </p>
 
+            {!liveStatus && (
+              <div className="ed-intro-book-row">
+                <button type="button" className="ed-intro-book-btn" onClick={() => onNavigate('/book')}>
+                  Book a Service Slot
+                </button>
+              </div>
+            )}
+
             {/* Live Workshop Load — strictly hidden whenever backend status is unavailable */}
             {liveStatus && (
               <div className={`ed-live-card ${liveCopy.cls}`} role="status" aria-live="polite">
@@ -283,10 +296,15 @@ export function HomePage({ onNavigate }: HomePageProps) {
                       {liveStatus.readyForPickup > 0 ? ` · ${liveStatus.readyForPickup} ready` : ''}
                     </small>
                   </div>
-                  <a href={waHref} target="_blank" rel="noreferrer" className="ed-live-cta">
-                    <MessageCircle size={14} />
-                    {liveStatus.status === 'FULL' ? 'Check Slot' : 'Ask Shop'}
-                  </a>
+                  <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                    <button type="button" className="ed-live-cta is-solid" onClick={() => onNavigate('/book')}>
+                      Book Slot
+                    </button>
+                    <a href={waHref} target="_blank" rel="noreferrer" className="ed-live-cta">
+                      <MessageCircle size={14} />
+                      {liveStatus.status === 'FULL' ? 'Check Slot' : 'Ask Shop'}
+                    </a>
+                  </div>
                 </div>
               </div>
             )}

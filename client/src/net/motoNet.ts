@@ -401,3 +401,88 @@ export const updateMechanic = (
 ) => requestJson<MechanicDto>(`/api/shop/mechanics/${id}`, { method: 'PATCH', body: JSON.stringify(payload) }, token);
 export const removeMechanic = (token: string, id: string) =>
   requestJson<void>(`/api/shop/mechanics/${id}`, { method: 'DELETE' }, token);
+
+// Customer Pre-Booking Requests
+export type ServiceRequestStatus = 'NEW' | 'ACCEPTED' | 'ARRIVED' | 'DECLINED';
+
+export interface ServiceRequestDto {
+  id: string;
+  requestCode: string;
+  trackingToken: string;
+  trackingUrl: string | null;
+  customerName: string;
+  customerPhone: string;
+  make: string;
+  model: string;
+  bikeLabel: string;
+  plateNumber: string | null;
+  complaints: string;
+  packageId: string | null;
+  packageName: string | null;
+  expectedArrivalAt: string;
+  arrivalSlot: string | null;
+  status: ServiceRequestStatus;
+  acceptedByName: string | null;
+  acceptedAt: string | null;
+  staffNote: string | null;
+  convertedJobId: string | null;
+  arrivedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface RequestListResponse {
+  requests: ServiceRequestDto[];
+  newCount: number;
+  acceptedCount: number;
+  arrivedCount: number;
+  declinedCount: number;
+}
+
+export const listRequests = (token: string, includeHistory = false) =>
+  requestJson<RequestListResponse>(
+    `/api/requests${includeHistory ? '?includeHistory=true' : ''}`,
+    { method: 'GET' },
+    token
+  );
+
+export const acceptRequest = (token: string, id: string, staffNote?: string) =>
+  requestJson<ServiceRequestDto>(
+    `/api/requests/${id}/accept`,
+    { method: 'PATCH', body: JSON.stringify({ staffNote }) },
+    token
+  );
+
+export const declineRequest = (token: string, id: string, staffNote?: string) =>
+  requestJson<ServiceRequestDto>(
+    `/api/requests/${id}/decline`,
+    { method: 'PATCH', body: JSON.stringify({ staffNote }) },
+    token
+  );
+
+export const markRequestArrived = (
+  token: string,
+  id: string,
+  payload: {
+    plateNumber: string;
+    mileageKm?: number;
+    assignedMechanicLabel?: string;
+    promisedAt?: string | null;
+    estimatedCost?: number | null;
+    jobType?: JobType;
+    priority?: JobPriority;
+    packageId?: string | null;
+  }
+) =>
+  requestJson<{ request: ServiceRequestDto; job: ServiceJobDto }>(
+    `/api/requests/${id}/arrived`,
+    { method: 'POST', body: JSON.stringify(payload) },
+    token
+  );
+
+export const getRequestWhatsappLink = (token: string, id: string) =>
+  requestJson<{ url: string; message: string; trackingUrl: string }>(
+    `/api/requests/${id}/whatsapp-link`,
+    { method: 'GET' },
+    token
+  );

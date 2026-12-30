@@ -12,6 +12,7 @@ import { catalogRoutes } from './routes/catalog.js';
 import { customerRoutes } from './routes/customers.js';
 import { vehicleRoutes } from './routes/vehicles.js';
 import { jobRoutes } from './routes/jobs.js';
+import { requestRoutes } from './routes/requests.js';
 
 function originMatchesPattern(origin: string, pattern: string): boolean {
   if (origin === pattern) return true;
@@ -111,12 +112,13 @@ app.route('/api/catalog', catalogRoutes);
 app.route('/api/customers', customerRoutes);
 app.route('/api/vehicles', vehicleRoutes);
 app.route('/api/jobs', jobRoutes);
+app.route('/api/requests', requestRoutes);
 
 app.notFound((c) => c.json({ message: 'Not found.' }, 404));
 
 app.onError((err, c) => {
   if (err instanceof HttpError) {
-    return c.json({ message: err.message }, err.status as 400 | 401 | 403 | 404 | 409 | 500 | 502 | 503);
+    return c.json({ message: err.message }, err.status as 400 | 401 | 403 | 404 | 409 | 429 | 500 | 502 | 503);
   }
   console.error('[backend-node error]', err);
   return c.json({ message: 'Internal server error.' }, 500);

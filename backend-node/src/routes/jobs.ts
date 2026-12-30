@@ -55,15 +55,15 @@ function weekdayLetter(dateKey: string): string {
   return weekdayFormatter.format(dt).slice(0, 1);
 }
 
-function generateJobCode(): string {
+export function generateJobCode(): string {
   return `MP-${crypto.randomInt(1000, 10000)}`;
 }
 
-function generateTrackingToken(): string {
+export function generateTrackingToken(): string {
   return crypto.randomBytes(8).toString('hex');
 }
 
-function normalizePhone(raw: string): string {
+export function normalizePhone(raw: string): string {
   const digits = raw.replace(/\D/g, '');
   if (digits.length === 10) return `+91${digits}`;
   if (digits.startsWith('91') && digits.length === 12) return `+${digits}`;
@@ -76,7 +76,7 @@ function parseJobStatus(raw: unknown): JobStatus | null {
   return JOB_STATUSES.includes(up) ? up : null;
 }
 
-function parseJobType(raw: unknown): JobType {
+export function parseJobType(raw: unknown): JobType {
   const valid: JobType[] = [
     'QUICK_SERVICE',
     'GENERAL_SERVICE',
@@ -91,7 +91,7 @@ function parseJobType(raw: unknown): JobType {
   return 'QUICK_SERVICE';
 }
 
-function parseJobPriority(raw: unknown): JobPriority {
+export function parseJobPriority(raw: unknown): JobPriority {
   const valid: JobPriority[] = ['LOW', 'NORMAL', 'HIGH', 'URGENT'];
   if (typeof raw === 'string' && valid.includes(raw.trim().toUpperCase() as JobPriority)) {
     return raw.trim().toUpperCase() as JobPriority;
@@ -117,7 +117,7 @@ function parsePaymentMethod(raw: unknown): PaymentMethod | null {
   return null;
 }
 
-async function fetchJobDto(db: DbExecutor, jobId: string) {
+export async function fetchJobDto(db: DbExecutor, jobId: string) {
   const res = await db.query(
     `SELECT j.*,
             u.display_name AS customer_user_name,
@@ -194,7 +194,7 @@ function formatJobRow(j: Record<string, unknown>, itemRows: Record<string, unkno
   };
 }
 
-async function recalculateJobTotals(db: DbExecutor, jobId: string): Promise<void> {
+export async function recalculateJobTotals(db: DbExecutor, jobId: string): Promise<void> {
   const [sumRes, jobRes, settingsRes] = await Promise.all([
     db.query<{ subtotal: string }>(
       'SELECT COALESCE(SUM(line_total), 0)::text AS subtotal FROM job_line_items WHERE job_id = $1',
@@ -222,7 +222,7 @@ async function recalculateJobTotals(db: DbExecutor, jobId: string): Promise<void
   );
 }
 
-async function recordStatusEvent(
+export async function recordStatusEvent(
   db: DbExecutor,
   jobId: string,
   status: JobStatus,

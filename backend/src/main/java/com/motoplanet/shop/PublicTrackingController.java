@@ -3,6 +3,7 @@ package com.motoplanet.shop;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 import org.springframework.http.HttpStatus;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -16,17 +17,20 @@ import org.springframework.web.server.ResponseStatusException;
 public class PublicTrackingController {
 
     private final ServiceJobRepository jobRepository;
+    private final ServiceRequestRepository requestRepository;
     private final JobStatusEventRepository eventRepository;
     private final JobLineItemRepository lineItemRepository;
     private final ShopSettingsRepository settingsRepository;
 
     public PublicTrackingController(
             ServiceJobRepository jobRepository,
+            ServiceRequestRepository requestRepository,
             JobStatusEventRepository eventRepository,
             JobLineItemRepository lineItemRepository,
             ShopSettingsRepository settingsRepository
     ) {
         this.jobRepository = jobRepository;
+        this.requestRepository = requestRepository;
         this.eventRepository = eventRepository;
         this.lineItemRepository = lineItemRepository;
         this.settingsRepository = settingsRepository;
@@ -38,10 +42,44 @@ public class PublicTrackingController {
         if (token == null || token.trim().length() < 8) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Tracking link not found.");
         }
-        ServiceJob job = jobRepository.findByTrackingToken(token.trim())
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Tracking link not found."));
-
+        String cleanToken = token.trim();
         ShopSettings s = settingsRepository.findById(1).orElse(null);
+
+        Optional<ServiceJob> maybeJob = jobRepository.findByTrackingToken(cleanToken);
+        if (maybeJob.isEmpty()) {
+            ServiceRequest sr = requestRepository.findByTrackingToken(cleanToken)
+                    .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Tracking link not found."));
+            return new PublicTrackDto(
+                    "BOOKING",
+                    sr.getRequestCode(),
+                    sr.getRequestCode(),
+                    (sr.getMake() + " " + sr.getModel()).trim(),
+                    sr.getPlateNumber(),
+                    sr.getComplaints(),
+                    sr.getComplaints(),
+                    sr.getServicePackage() == null ? null : sr.getServicePackage().getName(),
+                    JobType.GENERAL_SERVICE,
+                    sr.getStatus().name(),
+                    sr.getStatus().name(),
+                    sr.getExpectedArrivalAt(),
+                    sr.getArrivalSlot(),
+                    sr.getStaffNote(),
+                    sr.getAcceptedAt(),
+                    sr.getCreatedAt(),
+                    null, null, null, null,
+                    BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO,
+                    PaymentStatus.UNPAID,
+                    List.of(),
+                    List.of(),
+                    s == null ? "Moto Planet - Work & Service" : s.getShopName(),
+                    s == null ? "மோட்டோ பிளானட்" : s.getShopNameTamil(),
+                    s == null ? "Keezh Pammam, Marthandam" : s.getLocation(),
+                    s == null ? "+916382073358" : s.getPhoneWhatsapp(),
+                    s == null ? "₹" : s.getCurrencySymbol()
+            );
+        }
+
+        ServiceJob job = maybeJob.get();
         List<TimelineEntry> timeline = eventRepository.findByJobIdOrderByChangedAtAsc(job.getId()).stream()
                 .map(e -> new TimelineEntry(e.getStatus(), e.getNote(), e.getChangedAt()))
                 .toList();
@@ -56,11 +94,18 @@ public class PublicTrackingController {
 
         // Zero customer phone/PII exposed on public tracking endpoint!
         return new PublicTrackDto(
+                "JOB",
+                null,
                 job.getJobCode(),
                 bikeLabel,
+                job.getVehicle() == null ? null : job.getVehicle().getPlateNumber(),
                 job.getTitle(),
+                job.getDescription(),
+                null,
                 job.getJobType(),
-                job.getStatus(),
+                null,
+                job.getStatus().name(),
+                null, null, null, null, job.getCreatedAt(),
                 job.getReceivedAt(),
                 job.getPromisedAt(),
                 job.getDeliveredAt(),
@@ -82,11 +127,22 @@ public class PublicTrackingController {
     public record TimelineEntry(JobStatus status, String note, Instant changedAt) {}
     public record BillLineSummary(LineItemType itemType, String label, int quantity, BigDecimal lineTotal) {}
     public record PublicTrackDto(
+            String kind,
+            String requestCode,
             String jobCode,
             String bikeLabel,
+            String plateNumber,
             String title,
+            String complaints,
+            String packageName,
             JobType jobType,
-            JobStatus status,
+            String bookingStatus,
+            String status,
+            Instant expectedArrivalAt,
+            String arrivalSlot,
+            String staffNote,
+            Instant acceptedAt,
+            Instant createdAt,
             Instant receivedAt,
             Instant promisedAt,
             Instant deliveredAt,

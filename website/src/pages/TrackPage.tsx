@@ -16,7 +16,6 @@ import {
   fetchPublicTrack,
   formatPhoneDisplay,
   toWhatsappDigits,
-  type JobStatus,
   type PublicTrackDto,
 } from '../api';
 
@@ -32,7 +31,7 @@ const PROGRESS_STAGES = [
   { key: 'DELIVERED', label: 'Delivered' },
 ] as const;
 
-function getStageIndex(status: JobStatus): number {
+function getStageIndex(status: string): number {
   switch (status) {
     case 'RECEIVED':
     case 'PENDING':
@@ -50,6 +49,20 @@ function getStageIndex(status: JobStatus): number {
     default:
       return -1;
   }
+}
+
+const BOOKING_STAGES = [
+  { key: 'NEW', label: 'Requested' },
+  { key: 'ACCEPTED', label: 'Accepted' },
+  { key: 'DROPOFF', label: 'Drop Off' },
+  { key: 'WORK', label: 'In Service' },
+] as const;
+
+function getBookingStageIndex(status: string): number {
+  if (status === 'NEW') return 0;
+  if (status === 'ACCEPTED') return 1;
+  if (status === 'ARRIVED') return 3;
+  return -1;
 }
 
 function formatDateTime(iso: string | null): string {
@@ -100,7 +113,9 @@ export function TrackPage({ token, onNavigate }: TrackPageProps) {
     onNavigate(`/track/${cleaned}`);
   }
 
-  const stageIndex = data ? getStageIndex(data.status) : -1;
+  const isBooking = data?.kind === 'BOOKING';
+  const stageIndex = data && !isBooking ? getStageIndex(data.status) : -1;
+  const bookingStageIndex = data && isBooking ? getBookingStageIndex(data.status) : -1;
   const shopName = data?.shopName ?? 'Moto Planet - Work & Service';
   const shopLocation = data?.shopLocation ?? 'Keezh Pammam, Marthandam';
   const shopPhone = data?.shopPhone ?? '+916382073358';
@@ -292,6 +307,118 @@ export function TrackPage({ token, onNavigate }: TrackPageProps) {
             ) : !data ? (
               <div className="tk-panel tk-center-panel">
                 <p className="tk-muted" style={{ margin: 0 }}>Loading live bike status...</p>
+              </div>
+            ) : isBooking ? (
+              <div className="tk-detail-grid">
+                <div className="tk-detail-main">
+                  <div className="tk-panel">
+                    <div className="tk-panel-head">
+                      <h2>
+                        {data.status === 'ACCEPTED'
+                          ? 'Booking Accepted'
+                          : data.status === 'DECLINED'
+                            ? 'Booking Declined'
+                            : 'Booking Request Sent'}
+                      </h2>
+                      <span
+                        className={`badge ${
+                          data.status === 'ACCEPTED'
+                            ? 'badge-teal'
+                            : data.status === 'DECLINED'
+                              ? 'badge-amber-soft'
+                              : 'badge-amber-soft'
+                        }`}
+                      >
+                        {data.status === 'NEW' ? 'Awaiting Confirmation' : data.status}
+                      </span>
+                    </div>
+
+                    {bookingStageIndex >= 0 && (
+                      <div className="track-stepper" style={{ marginBottom: 12 }}>
+                        {BOOKING_STAGES.map((stage, idx) => {
+                          const done = idx < bookingStageIndex;
+                          const active = idx === bookingStageIndex;
+                          return (
+                            <div
+                              key={stage.key}
+                              className={`track-step ${done ? 'is-done' : ''} ${active ? 'is-active' : ''}`}
+                            >
+                              <div className="track-step-dot">
+                                {done ? <Check size={12} strokeWidth={3} /> : idx + 1}
+                              </div>
+                              <span>{stage.label}</span>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+
+                    <p className="tk-muted" style={{ marginTop: 4 }}>
+                      {data.status === 'ACCEPTED'
+                        ? 'Your booking is confirmed! Please ride in during your arrival slot — once your bike arrives, this same link becomes your live repair & bill tracker.'
+                        : data.status === 'DECLINED'
+                          ? 'Sorry, the workshop could not accept this slot right now. Reach out on WhatsApp or book a different slot.'
+                          : 'Our mechanic has received your booking request and will confirm it shortly. Keep this link handy.'}
+                    </p>
+
+                    {data.staffNote && (
+                      <div className="bk-note-box">
+                        <strong>Workshop Note:</strong> {data.staffNote}
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="tk-panel">
+                    <div className="tk-panel-head">
+                      <h2>Submitted Details</h2>
+                    </div>
+                    <div className="bk-summary-grid">
+                      <div>
+                        <small>Bike</small>
+                        <strong>{data.bikeLabel}{data.plateNumber ? ` · ${data.plateNumber}` : ''}</strong>
+                      </div>
+                      <div>
+                        <small>Expected Arrival</small>
+                        <strong>
+                          {data.expectedArrivalAt
+                            ? new Date(data.expectedArrivalAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })
+                            : '—'}
+                          {data.arrivalSlot ? ` · ${data.arrivalSlot}` : ''}
+                        </strong>
+                      </div>
+                      <div style={{ gridColumn: '1 / -1' }}>
+                        <small>Complaints / Service Requested</small>
+                        <strong>{data.complaints ?? data.title}</strong>
+                      </div>
+                      {data.packageName && (
+                        <div style={{ gridColumn: '1 / -1' }}>
+                          <small>Requested Package</small>
+                          <strong>{data.packageName}</strong>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                </div>
+
+                <aside className="tk-detail-side">
+                  <div className="tk-panel tk-action-panel">
+                    <h3>Need to reschedule?</h3>
+                    <p className="tk-muted">Reach {shopName} directly regarding booking {data.jobCode}.</p>
+                    <a className="btn-primary" style={{ textDecoration: 'none', width: '100%' }} href={phoneHref}>
+                      <Phone size={16} />
+                      Call {formatPhoneDisplay(shopPhone)}
+                    </a>
+                    <a className="ed-contact-btn is-orange" style={{ justifyContent: 'center', width: '100%', padding: '12px 16px' }} href={waHref} target="_blank" rel="noreferrer">
+                      <MessageCircle size={16} />
+                      Message on WhatsApp
+                    </a>
+                    {data.status === 'DECLINED' && (
+                      <button type="button" className="btn-primary" style={{ width: '100%' }} onClick={() => onNavigate('/book')}>
+                        Book Another Slot
+                      </button>
+                    )}
+                  </div>
+                </aside>
               </div>
             ) : (
               <div className="tk-detail-grid">

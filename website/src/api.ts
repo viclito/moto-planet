@@ -21,11 +21,22 @@ export type PaymentStatus = 'UNPAID' | 'PARTIAL' | 'PAID';
 export type LineItemType = 'PART' | 'LABOR';
 
 export interface PublicTrackDto {
+  kind?: 'JOB' | 'BOOKING';
+  requestCode?: string | null;
   jobCode: string;
   bikeLabel: string;
+  plateNumber?: string | null;
   title: string;
+  complaints?: string | null;
+  packageName?: string | null;
   jobType: JobType;
-  status: JobStatus;
+  bookingStatus?: 'NEW' | 'ACCEPTED' | 'ARRIVED' | 'DECLINED' | null;
+  status: JobStatus | 'NEW' | 'ACCEPTED' | 'ARRIVED' | 'DECLINED';
+  expectedArrivalAt?: string | null;
+  arrivalSlot?: string | null;
+  staffNote?: string | null;
+  acceptedAt?: string | null;
+  createdAt?: string | null;
   receivedAt: string | null;
   promisedAt: string | null;
   deliveredAt: string | null;
@@ -41,6 +52,28 @@ export interface PublicTrackDto {
   shopLocation: string;
   shopPhone: string;
   currencySymbol: string;
+}
+
+export interface CreateBookingPayload {
+  customerName: string;
+  customerPhone: string;
+  make: string;
+  model: string;
+  plateNumber?: string;
+  complaints: string;
+  packageId?: string | null;
+  expectedArrivalAt: string;
+  arrivalSlot: string;
+  website?: string;
+}
+
+export interface CreateBookingResponse {
+  requestCode: string;
+  trackingToken: string;
+  trackingUrl: string;
+  status: 'NEW';
+  expectedArrivalAt: string;
+  arrivalSlot: string | null;
 }
 
 export interface PublicLiveStatusDto {
@@ -98,6 +131,26 @@ async function getJson<T>(path: string): Promise<T> {
 export const fetchPublicShop = () => getJson<PublicShopDto>('/api/public/shop');
 export const fetchPublicTrack = (token: string) =>
   getJson<PublicTrackDto>(`/api/public/track/${encodeURIComponent(token)}`);
+
+export async function submitPublicBooking(payload: CreateBookingPayload): Promise<CreateBookingResponse> {
+  const response = await fetch(apiUrl('/api/public/requests'), {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  if (!response.ok) {
+    let message = `Could not submit booking (${response.status}).`;
+    try {
+      const body = (await response.json()) as { message?: string; error?: string };
+      if (body?.message) message = body.message;
+      else if (body?.error) message = body.error;
+    } catch {
+      // ignore non-JSON
+    }
+    throw new Error(message);
+  }
+  return (await response.json()) as CreateBookingResponse;
+}
 
 export function extractTrackingToken(raw: string): string {
   const trimmed = raw.trim();
