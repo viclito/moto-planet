@@ -1,3 +1,4 @@
+import { Capacitor } from '@capacitor/core';
 import { SocialLogin } from '@capgo/capacitor-social-login';
 
 let initialized = false;
@@ -21,11 +22,10 @@ export async function ensureGoogleAuthInitialized(): Promise<void> {
 
 export async function requestGoogleIdToken(): Promise<string> {
   await ensureGoogleAuthInitialized();
+  const options = Capacitor.isNativePlatform() ? {} : { scopes: ['email', 'profile'] };
   const response = await SocialLogin.login({
     provider: 'google',
-    options: {
-      scopes: ['email', 'profile'],
-    },
+    options,
   });
   const result = response?.result as { idToken?: string } | undefined;
   if (!result?.idToken) {
