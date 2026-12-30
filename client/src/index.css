@@ -3780,3 +3780,272 @@ a.settings-row:hover {
 .req-arrived-summary strong { font-size: 15px; color: var(--ink); }
 .req-arrived-summary span { font-size: 12px; color: var(--ink-muted); font-weight: 600; }
 .req-arrived-summary p { margin: 4px 0 0; font-size: 12.5px; color: var(--ink); }
+
+/* ---------- Refined Unified Header & Unclipped Emblem ---------- */
+.app-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 48px;
+  padding: 2px 0;
+}
+
+.header-brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.header-brand-text {
+  min-width: 0;
+}
+
+.header-brand-text .greeting-title,
+.header-brand-text .floor-brand-name {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.brand-logo-tile {
+  width: 44px;
+  height: 44px;
+  border-radius: 13px;
+  background: var(--carbon);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  box-shadow: 0 4px 12px rgba(20, 20, 20, 0.14);
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  padding: 5px;
+}
+
+.brand-logo-tile img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+}
+
+.header-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.header-req-btn {
+  height: 42px;
+  padding: 0 12px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  cursor: pointer;
+  box-shadow: var(--shadow-soft);
+  transition: border-color 0.15s ease, background 0.15s ease;
+  flex-shrink: 0;
+}
+
+.header-req-btn:hover {
+  background: var(--tile);
+}
+
+.header-req-btn.is-active {
+  background: var(--carbon);
+  border-color: var(--carbon);
+  color: #fff;
+}
+
+.header-req-btn.has-new:not(.is-active) {
+  border-color: var(--orange-bright);
+  background: #fff7f1;
+}
+
+.header-req-badge {
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--tile);
+  color: var(--ink-muted);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.header-req-btn.is-active .header-req-badge {
+  background: rgba(255, 255, 255, 0.18);
+  color: #fff;
+}
+
+.header-req-btn.has-new .header-req-badge {
+  background: var(--orange-bright);
+  color: #141414;
+}
+
+@media (max-width: 860px) {
+  .header-req-label {
+    display: none;
+  }
+  .header-req-btn {
+    padding: 0 10px;
+    gap: 5px;
+  }
+}
+
+@media (max-width: 720px) {
+  .brand-logo-tile {
+    width: 40px;
+    height: 40px;
+    border-radius: 12px;
+  }
+  .header-brand-text .greeting-title {
+    font-size: 20px;
+  }
+  .app-header .receive-top-btn {
+    height: 40px;
+    padding: 0 13px;
+    font-size: 12.5px;
+  }
+  .app-header .circle-btn,
+  .app-header .avatar-circle,
+  .app-header .header-req-btn {
+    height: 40px;
+    min-width: 40px;
+  }
+}
+
+/* ---------- Bike Arrived Inspection Sheet ---------- */
+.arrived-sheet {
+  max-width: 520px;
+}
+
+.arrived-pinned-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px 18px 12px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+  flex-shrink: 0;
+}
+
+.arrived-sticky-foot {
+  padding: 12px 18px calc(12px + env(safe-area-inset-bottom));
+  border-top: 1px solid var(--border);
+  background: var(--surface);
+  flex-shrink: 0;
+}
+
+.arrived-pkg-list {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  overflow: hidden;
+  background: #fff;
+}
+
+.arrived-pkg-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border: none;
+  border-bottom: 1px solid var(--border);
+  background: #fff;
+  cursor: pointer;
+  color: var(--ink);
+  transition: background 0.14s ease;
+}
+
+.arrived-pkg-row:last-child {
+  border-bottom: none;
+}
+
+.arrived-pkg-row.is-selected {
+  background: #fff7f1;
+}
+
+.arrived-pkg-row strong {
+  display: block;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.arrived-pkg-row small {
+  display: block;
+  font-size: 11px;
+  color: var(--ink-muted);
+  font-weight: 500;
+}
+
+.arrived-pkg-radio {
+  width: 16px;
+  height: 16px;
+  border-radius: 999px;
+  border: 2px solid var(--border-strong);
+  flex-shrink: 0;
+  position: relative;
+}
+
+.arrived-pkg-row.is-selected .arrived-pkg-radio {
+  border-color: var(--orange-burnt);
+  background: radial-gradient(circle, var(--orange-burnt) 0 42%, transparent 46%);
+}
+
+.arrived-parts-browser {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface);
+}
+
+.arrived-parts-scroll {
+  max-height: 220px;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: #fff;
+}
+
+.arrived-qty-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.arrived-qty-btn {
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--canvas);
+  color: var(--ink);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+
+.req-decline-confirm {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}

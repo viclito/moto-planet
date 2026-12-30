@@ -48,6 +48,7 @@ public class ServiceRequestController {
     private final VehicleRepository vehicleRepository;
     private final ServicePackageRepository packageRepository;
     private final ServicePackageItemRepository packageItemRepository;
+    private final PartCatalogItemRepository partItemRepository;
     private final JobLineItemRepository lineItemRepository;
     private final JobStatusEventRepository statusEventRepository;
     private final ShopSettingsRepository settingsRepository;
@@ -63,6 +64,7 @@ public class ServiceRequestController {
             VehicleRepository vehicleRepository,
             ServicePackageRepository packageRepository,
             ServicePackageItemRepository packageItemRepository,
+            PartCatalogItemRepository partItemRepository,
             JobLineItemRepository lineItemRepository,
             JobStatusEventRepository statusEventRepository,
             ShopSettingsRepository settingsRepository,
@@ -77,6 +79,7 @@ public class ServiceRequestController {
         this.vehicleRepository = vehicleRepository;
         this.packageRepository = packageRepository;
         this.packageItemRepository = packageItemRepository;
+        this.partItemRepository = partItemRepository;
         this.lineItemRepository = lineItemRepository;
         this.statusEventRepository = statusEventRepository;
         this.settingsRepository = settingsRepository;
@@ -150,7 +153,7 @@ public class ServiceRequestController {
             @RequestBody(required = false) NoteRequest body,
             Authentication auth
     ) {
-        requireAdmin(auth);
+        requireStaff(auth);
         ServiceRequest sr = requestRepository.findById(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Booking request not found."));
         if (sr.getStatus() == ServiceRequestStatus.ARRIVED) {
@@ -222,7 +225,9 @@ public class ServiceRequestController {
         }
         vehicle = vehicleRepository.save(vehicle);
 
-        String complaints = sr.getComplaints().trim();
+        String complaints = (body != null && !isBlank(body.description()))
+                ? trimCap(body.description(), 2000)
+                : sr.getComplaints().trim();
         String title = complaints.length() > 120 ? complaints.substring(0, 117) + "..." : complaints;
 
         ServiceJob job = new ServiceJob();
@@ -253,12 +258,15 @@ public class ServiceRequestController {
         ev.setChangedBy(actor);
         statusEventRepository.save(ev);
 
-        ServicePackage chosenPkg = (body != null && body.packageId() != null)
-                ? packageRepository.findById(body.packageId()).orElse(sr.getServicePackage())
-                : sr.getServicePackage();
+        boolean clearPackage = body != null && Boolean.TRUE.equals(body.clearPackage());
+        ServicePackage chosenPkg = clearPackage
+                ? null
+                : (body != null && body.packageId() != null)
+                        ? packageRepository.findById(body.packageId()).orElse(sr.getServicePackage())
+                        : sr.getServicePackage();
+        boolean addedItems = false;
         if (chosenPkg != null) {
             List<ServicePackageItem> pkgItems = packageItemRepository.findByServicePackageId(chosenPkg.getId());
-            boolean added = false;
             for (ServicePackageItem pi : pkgItems) {
                 BigDecimal price = (pi.getPartItem() != null) ? pi.getPartItem().getDefaultPrice() : pi.getUnitPrice();
                 int qty = Math.max(1, pi.getQuantity());
@@ -271,11 +279,31 @@ public class ServiceRequestController {
                 line.setQuantity(qty);
                 line.recalculateTotal();
                 lineItemRepository.save(line);
-                added = true;
+                addedItems = true;
             }
-            if (added) {
-                recalculateTotals(job);
+        }
+
+        if (body != null && body.initialParts() != null) {
+            for (InitialPartItem item : body.initialParts()) {
+                if (item == null || item.partItemId() == null) continue;
+                PartCatalogItem part = partItemRepository.findById(item.partItemId()).orElse(null);
+                if (part == null) continue;
+                int qty = (item.quantity() != null && item.quantity() > 0) ? item.quantity() : 1;
+                JobLineItem line = new JobLineItem();
+                line.setJob(job);
+                line.setPartItem(part);
+                line.setItemType(LineItemType.PART);
+                line.setLabelSnapshot(part.getName());
+                line.setUnitPriceSnapshot(part.getDefaultPrice());
+                line.setQuantity(qty);
+                line.recalculateTotal();
+                lineItemRepository.save(line);
+                addedItems = true;
             }
+        }
+
+        if (addedItems) {
+            recalculateTotals(job);
         }
 
         sr.setStatus(ServiceRequestStatus.ARRIVED);
@@ -452,6 +480,7 @@ public class ServiceRequestController {
     }
 
     public record NoteRequest(String staffNote) {}
+    public record InitialPartItem(UUID partItemId, Integer quantity) {}
     public record ArrivedRequest(
             String plateNumber,
             Integer mileageKm,
@@ -460,7 +489,10 @@ public class ServiceRequestController {
             BigDecimal estimatedCost,
             JobType jobType,
             JobPriority priority,
-            UUID packageId
+            UUID packageId,
+            Boolean clearPackage,
+            String description,
+            List<InitialPartItem> initialParts
     ) {}
     public record ServiceRequestDto(
             UUID id,

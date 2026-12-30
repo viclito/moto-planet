@@ -2,7 +2,7 @@ import crypto from 'node:crypto';
 import { Hono } from 'hono';
 import { config } from '../config.js';
 import { query, withTransaction } from '../db.js';
-import { requireAdmin, requireStaff } from '../security.js';
+import { requireStaff } from '../security.js';
 import {
   HttpError,
   isBlank,
@@ -128,7 +128,7 @@ requestRoutes.patch('/:id/accept', async (c) => {
 });
 
 requestRoutes.patch('/:id/decline', async (c) => {
-  requireAdmin(c);
+  requireStaff(c);
   const id = c.req.param('id');
   if (!isValidUuid(id)) throw new HttpError(404, 'Booking request not found.');
   const body = (await c.req.json().catch(() => ({}))) as Record<string, unknown>;
@@ -255,8 +255,16 @@ requestRoutes.post('/:id/arrived', async (c) => {
     const estCost = toNullableNum(body.estimatedCost);
     const validEst = estCost !== null && estCost >= 0 ? estCost : null;
     const promisedAt = toNullableIso(body.promisedAt);
-    const complaintsText = String(sr.complaints).trim();
-    const title = complaintsText.length > 120 ? `${complaintsText.slice(0, 117)}...` : complaintsText;
+    const complaintsText =
+      typeof body.description === 'string' && body.description.trim()
+        ? body.description.trim().slice(0, 2000)
+        : String(sr.complaints).trim();
+    const title =
+      typeof body.title === 'string' && body.title.trim()
+        ? body.title.trim().slice(0, 120)
+        : complaintsText.length > 120
+          ? `${complaintsText.slice(0, 117)}...`
+          : complaintsText;
     const assignedLabel = isBlank(body.assignedMechanicLabel)
       ? 'J. Vigin (Owner)'
       : String(body.assignedMechanicLabel).trim();
@@ -294,10 +302,16 @@ requestRoutes.post('/:id/arrived', async (c) => {
       principal.userId
     );
 
-    const chosenPackageId =
-      typeof body.packageId === 'string' && isValidUuid(body.packageId)
+    const clearPackage =
+      body.clearPackage === true ||
+      ('packageId' in body && (body.packageId === null || body.packageId === ''));
+    const chosenPackageId = clearPackage
+      ? null
+      : typeof body.packageId === 'string' && isValidUuid(body.packageId)
         ? body.packageId
         : (sr.package_id as string | null);
+
+    let addedItems = false;
     if (chosenPackageId) {
       const pkgExists = await client.query('SELECT 1 FROM service_packages WHERE id = $1 LIMIT 1', [chosenPackageId]);
       if (pkgExists.rowCount && pkgExists.rowCount > 0) {
@@ -308,7 +322,6 @@ requestRoutes.post('/:id/arrived', async (c) => {
            WHERE pi.package_id = $1`,
           [chosenPackageId]
         );
-        let added = false;
         for (const pi of pkgItems.rows) {
           const price =
             pi.part_item_id && pi.live_part_price != null ? toNum(pi.live_part_price) : toNum(pi.unit_price);
@@ -328,10 +341,35 @@ requestRoutes.post('/:id/arrived', async (c) => {
               round2(price * qty),
             ]
           );
-          added = true;
+          addedItems = true;
         }
-        if (added) await recalculateJobTotals(client, jobId);
       }
+    }
+
+    if (Array.isArray(body.initialParts)) {
+      for (const rawPart of body.initialParts) {
+        const pr = (rawPart ?? {}) as Record<string, unknown>;
+        if (typeof pr.partItemId !== 'string' || !isValidUuid(pr.partItemId)) continue;
+        const partRes = await client.query(
+          'SELECT id, name, default_price FROM part_catalog_items WHERE id = $1 LIMIT 1',
+          [pr.partItemId]
+        );
+        if (partRes.rowCount === 0) continue;
+        const part = partRes.rows[0];
+        const qty = Math.max(1, Number.isFinite(Number(pr.quantity)) ? Math.floor(Number(pr.quantity)) : 1);
+        const price = toNum(part.default_price);
+        await client.query(
+          `INSERT INTO job_line_items
+             (id, job_id, part_item_id, item_type, label_snapshot, unit_price_snapshot, quantity, line_total, created_at)
+           VALUES ($1, $2, $3, 'PART', $4, $5, $6, $7, NOW())`,
+          [crypto.randomUUID(), jobId, part.id, part.name, price, qty, round2(price * qty)]
+        );
+        addedItems = true;
+      }
+    }
+
+    if (addedItems) {
+      await recalculateJobTotals(client, jobId);
     }
 
     await client.query(

@@ -472,6 +472,9 @@ export const markRequestArrived = (
     jobType?: JobType;
     priority?: JobPriority;
     packageId?: string | null;
+    clearPackage?: boolean;
+    description?: string;
+    initialParts?: { partItemId: string; quantity: number }[];
   }
 ) =>
   requestJson<{ request: ServiceRequestDto; job: ServiceJobDto }>(

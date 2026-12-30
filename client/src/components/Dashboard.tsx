@@ -12,6 +12,7 @@ import {
   Disc,
   Droplets,
   Home,
+  Inbox,
   Layers,
   LayoutGrid,
   LogOut,
@@ -167,7 +168,8 @@ function floorStatusMeta(status: JobStatus): { label: string; cls: string } {
 export function Dashboard({ session, onSignOut }: DashboardProps) {
   const isAdmin = session.user.role === 'ADMIN';
   const isStaff = session.user.role === 'MECHANIC' || isAdmin;
-  const firstName = session.user.displayName.split(' ')[0] || 'Rider';
+  const rawFirst = session.user.displayName.trim().split(/\s+/)[0] || 'Rider';
+  const firstName = rawFirst.charAt(0).toUpperCase() + rawFirst.slice(1);
   const now = new Date();
   const dayName = now.toLocaleDateString('en-IN', { weekday: 'long' });
   const dayNum = now.getDate();
@@ -178,6 +180,7 @@ export function Dashboard({ session, onSignOut }: DashboardProps) {
   const [jobs, setJobs] = useState<ServiceJobDto[]>([]);
   const [requests, setRequests] = useState<ServiceRequestDto[]>([]);
   const [arrivingRequest, setArrivingRequest] = useState<ServiceRequestDto | null>(null);
+  const [decliningReqId, setDecliningReqId] = useState<string | null>(null);
   const [summary, setSummary] = useState<ShopSummaryDto | null>(null);
   const [summaryRange, setSummaryRange] = useState<'DAY' | 'WEEK' | 'MONTH'>('DAY');
   const [parts, setParts] = useState<PartDto[]>([]);
@@ -381,6 +384,7 @@ export function Dashboard({ session, onSignOut }: DashboardProps) {
     try {
       await declineRequest(session.accessToken, req.id);
       setRequests((prev) => prev.filter((r) => r.id !== req.id));
+      setDecliningReqId(null);
       setNotice(`Declined booking ${req.requestCode}.`);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not decline booking.');
@@ -926,14 +930,14 @@ export function Dashboard({ session, onSignOut }: DashboardProps) {
 
   return (
     <div className="app-shell" style={tab === 'intake' ? { paddingBottom: 24 } : undefined}>
-      {/* Dynamic Header: Greeting on Home, Shop Floor on Floor */}
+      {/* Unified Refined Top Header */}
       {tab === 'floor' ? (
-        <header className="floor-header">
-          <div className="floor-brand">
-            <div className="floor-logo-circle">
+        <header className="app-header">
+          <div className="header-brand">
+            <div className="brand-logo-tile">
               <img src="/mp-logo-mark.svg" alt="Moto Planet" />
             </div>
-            <div>
+            <div className="header-brand-text">
               <div className="floor-brand-name">Moto Planet</div>
               <div className="floor-brand-sub">Keezh Pammam · Floor</div>
             </div>
@@ -946,20 +950,34 @@ export function Dashboard({ session, onSignOut }: DashboardProps) {
             <button type="button" className="desk-tab" onClick={() => setTab('profile')}>Profile</button>
           </nav>
 
-          {isStaff && (
-            <button type="button" className="receive-top-btn" onClick={() => setTab('intake')}>
-              <Plus size={16} strokeWidth={2.6} />
-              Receive
-            </button>
-          )}
+          <div className="header-actions">
+            {isStaff && (
+              <button
+                type="button"
+                className={`header-req-btn ${newRequests.length > 0 ? 'has-new' : ''} ${floorFilter === 'REQUESTS' ? 'is-active' : ''}`}
+                onClick={() => setFloorFilter(floorFilter === 'REQUESTS' ? 'ALL' : 'REQUESTS')}
+                aria-label={`Booking Requests (${requests.length})`}
+              >
+                <Inbox size={15} />
+                <span className="header-req-label">Requests</span>
+                <span className="header-req-badge">{requests.length}</span>
+              </button>
+            )}
+            {isStaff && (
+              <button type="button" className="receive-top-btn" onClick={() => setTab('intake')}>
+                <Plus size={16} strokeWidth={2.6} />
+                Receive
+              </button>
+            )}
+          </div>
         </header>
       ) : (
-        <header className="greeting-bar">
-          <div style={{ display: 'flex', alignItems: 'center', gap: 11 }}>
-            <div className="floor-logo-circle" style={{ width: 42, height: 42 }}>
+        <header className="app-header">
+          <div className="header-brand">
+            <div className="brand-logo-tile">
               <img src="/mp-logo-mark.svg" alt="Moto Planet" />
             </div>
-            <div>
+            <div className="header-brand-text">
               <h1 className="greeting-title">Hello, {firstName}</h1>
               <div className="greeting-loc">
                 <MapPin size={13} color="var(--orange-burnt)" />
@@ -975,7 +993,22 @@ export function Dashboard({ session, onSignOut }: DashboardProps) {
             <button type="button" className={`desk-tab ${tab === 'profile' ? 'active' : ''}`} onClick={() => setTab('profile')}>Profile</button>
           </nav>
 
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          <div className="header-actions">
+            {isStaff && (
+              <button
+                type="button"
+                className={`header-req-btn ${newRequests.length > 0 ? 'has-new' : ''}`}
+                onClick={() => {
+                  setFloorFilter('REQUESTS');
+                  setTab('floor');
+                }}
+                aria-label={`Booking Requests (${requests.length})`}
+              >
+                <Inbox size={15} />
+                <span className="header-req-label">Requests</span>
+                <span className="header-req-badge">{requests.length}</span>
+              </button>
+            )}
             <button type="button" className="circle-btn" onClick={() => refreshAll(summaryRange)} aria-label="Refresh">
               <Bell size={18} color={wsConnected ? 'var(--orange-burnt)' : 'var(--ink-muted)'} />
             </button>
@@ -1122,7 +1155,7 @@ export function Dashboard({ session, onSignOut }: DashboardProps) {
             )}
           </section>
 
-          {/* Compact Horizontal Job-Type Pills */}
+          {/* Compact Horizontal Job-Type Pills (+ Always-Visible Requests Pill) */}
           <section className="filter-pill-row" aria-label="Job categories">
             {JOB_TYPE_PILLS.map(({ key, label, icon: Icon, iconColor }) => {
               const count = key === 'ALL' ? (activeCounts.ALL ?? 0) : (activeCounts[key] ?? 0);
@@ -1140,6 +1173,24 @@ export function Dashboard({ session, onSignOut }: DashboardProps) {
                 </button>
               );
             })}
+            {isStaff && (
+              <button
+                type="button"
+                className={`filter-pill-btn ${newRequests.length > 0 ? 'has-new-req' : ''}`}
+                onClick={() => {
+                  setFloorFilter('REQUESTS');
+                  setTab('floor');
+                }}
+              >
+                {newRequests.length > 0 ? (
+                  <span className="req-pill-dot" aria-hidden="true" />
+                ) : (
+                  <Inbox size={15} color="#b34700" strokeWidth={2.2} />
+                )}
+                <span>Requests</span>
+                <span className="pill-count">{requests.length}</span>
+              </button>
+            )}
           </section>
 
           {/* Active Bikes Section */}
@@ -1369,13 +1420,33 @@ export function Dashboard({ session, onSignOut }: DashboardProps) {
                                 >
                                   <MessageCircle size={17} />
                                 </button>
-                                {isAdmin && (
+                                {decliningReqId === req.id ? (
+                                  <div className="req-decline-confirm">
+                                    <button
+                                      type="button"
+                                      className="btn-danger"
+                                      style={{ height: 34, padding: '0 10px', fontSize: 12, background: 'var(--danger)', color: '#fff', border: 'none' }}
+                                      disabled={busy}
+                                      onClick={() => void handleDeclineBooking(req)}
+                                    >
+                                      Confirm Decline
+                                    </button>
+                                    <button
+                                      type="button"
+                                      className="btn-ghost"
+                                      style={{ height: 34, padding: '0 10px', fontSize: 12 }}
+                                      onClick={() => setDecliningReqId(null)}
+                                    >
+                                      Cancel
+                                    </button>
+                                  </div>
+                                ) : (
                                   <button
                                     type="button"
                                     className="btn-ghost"
                                     style={{ height: 38, fontSize: 12 }}
                                     disabled={busy}
-                                    onClick={() => void handleDeclineBooking(req)}
+                                    onClick={() => setDecliningReqId(req.id)}
                                   >
                                     Decline
                                   </button>
@@ -1433,14 +1504,47 @@ export function Dashboard({ session, onSignOut }: DashboardProps) {
                           </div>
                           <div className="floor-job-foot">
                             <div className="floor-job-actions" style={{ width: '100%', justifyContent: 'space-between' }}>
-                              <button
-                                type="button"
-                                className="wa-square-btn"
-                                aria-label={`WhatsApp ${req.customerName}`}
-                                onClick={() => void handleRequestWhatsapp(req)}
-                              >
-                                <MessageCircle size={17} />
-                              </button>
+                              <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                                <button
+                                  type="button"
+                                  className="wa-square-btn"
+                                  aria-label={`WhatsApp ${req.customerName}`}
+                                  onClick={() => void handleRequestWhatsapp(req)}
+                                >
+                                  <MessageCircle size={17} />
+                                </button>
+                                {decliningReqId === req.id ? (
+                                  <div className="req-decline-confirm">
+                                    <button
+                                      type="button"
+                                      className="btn-danger"
+                                      style={{ height: 34, padding: '0 10px', fontSize: 12, background: 'var(--danger)', color: '#fff', border: 'none' }}
+                                      disabled={busy}
+                                      onClick={() => void handleDeclineBooking(req)}
+                                    >
+                                      Confirm
+                                    </button>
+                                    <button
+                                      type="button"
+                                      className="btn-ghost"
+                                      style={{ height: 34, padding: '0 10px', fontSize: 12 }}
+                                      onClick={() => setDecliningReqId(null)}
+                                    >
+                                      Cancel
+                                    </button>
+                                  </div>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    className="btn-ghost"
+                                    style={{ height: 38, fontSize: 12 }}
+                                    disabled={busy}
+                                    onClick={() => setDecliningReqId(req.id)}
+                                  >
+                                    Decline
+                                  </button>
+                                )}
+                              </div>
                               <button
                                 type="button"
                                 className="open-job-btn"
@@ -2654,6 +2758,8 @@ export function Dashboard({ session, onSignOut }: DashboardProps) {
           token={session.accessToken}
           request={arrivingRequest}
           mechanics={mechanics}
+          parts={parts}
+          packages={packages}
           currency={currency}
           onClose={() => setArrivingRequest(null)}
           onCheckedIn={(updatedReq, createdJob) => {
