@@ -1165,7 +1165,7 @@ export function Dashboard({ session, onSignOut }: DashboardProps) {
         </div>
       ) : tab === 'home' ? (
         <>
-          {/* Incoming Customer Booking Request Dispatch Card */}
+          {/* Incoming Customer Booking Request Ticket Card (Clean White Editorial Pattern) */}
           {isStaff && newRequests.length > 0 && (() => {
             const leadReq = newRequests[0];
             const extraCount = newRequests.length - 1;
@@ -1174,110 +1174,108 @@ export function Dashboard({ session, onSignOut }: DashboardProps) {
               day: 'numeric',
               month: 'short',
             });
+            const brandCode = (leadReq.make || 'MP').slice(0, 3).toUpperCase();
             return (
-              <section className="req-dispatch-card" role="status" aria-label="New customer booking request">
-                <div className="req-dispatch-glow-line" aria-hidden="true" />
-
-                <div className="req-dispatch-head">
-                  <div className="req-dispatch-status">
-                    <span className="req-ping" aria-hidden="true">
-                      <span className="req-ping-ring" />
-                      <span className="req-ping-core" />
+              <section className="req-ticket" role="status" aria-label="New customer booking request">
+                <div className="req-ticket-top">
+                  <div className="req-ticket-id-group">
+                    <span className="req-ticket-id mono">{leadReq.requestCode}</span>
+                    <span className="req-ticket-status is-pending">
+                      <span className="req-ticket-dot" aria-hidden="true" />
+                      Pending
                     </span>
-                    <span className="req-dispatch-kicker">
-                      {newRequests.length === 1
-                        ? 'New Booking Request'
-                        : `${newRequests.length} New Booking Requests`}
-                    </span>
-                  </div>
-                  <div className="req-dispatch-meta">
-                    <span className="req-code-chip mono">{leadReq.requestCode}</span>
-                    <span className="req-age">{elapsed === '0m' ? 'Just now' : `${elapsed} ago`}</span>
-                  </div>
-                </div>
-
-                <div className="req-dispatch-body">
-                  <div className="req-dispatch-bike-icon" aria-hidden="true">
-                    <Bike size={21} strokeWidth={2.2} />
-                  </div>
-                  <div className="req-dispatch-copy">
-                    <div className="req-dispatch-title-row">
-                      <strong>{leadReq.bikeLabel}</strong>
-                      {leadReq.packageName && (
-                        <span className="req-pkg-chip">{leadReq.packageName}</span>
-                      )}
-                    </div>
-                    <div className="req-dispatch-sub">
-                      {leadReq.customerName} · <span className="mono">{leadReq.customerPhone}</span>
-                    </div>
-                  </div>
-                </div>
-
-                <div className="req-dispatch-details">
-                  <div className="req-dispatch-slot">
-                    <Calendar size={13} color="var(--orange-bright)" />
-                    <span>{arrivedWhen}</span>
-                    {leadReq.arrivalSlot && (
-                      <>
-                        <span className="req-detail-sep">·</span>
-                        <span>{leadReq.arrivalSlot}</span>
-                      </>
+                    {extraCount > 0 && (
+                      <span className="req-ticket-more">+{extraCount} more</span>
                     )}
                   </div>
-                  <p className="req-dispatch-complaint">{leadReq.complaints}</p>
-                </div>
-
-                <div className="req-dispatch-actions">
-                  <div className="req-dispatch-actions-left">
-                    {decliningReqId === leadReq.id ? (
-                      <div className="req-decline-confirm">
-                        <button
-                          type="button"
-                          className="req-btn-decline-solid"
-                          disabled={busy}
-                          onClick={() => void handleDeclineBooking(leadReq)}
-                        >
-                          Confirm
-                        </button>
-                        <button
-                          type="button"
-                          className="req-btn-ghost"
-                          onClick={() => setDecliningReqId(null)}
-                        >
-                          Cancel
-                        </button>
-                      </div>
-                    ) : (
-                      <button
-                        type="button"
-                        className="req-btn-ghost"
-                        disabled={busy}
-                        onClick={() => setDecliningReqId(leadReq.id)}
-                      >
-                        Decline
-                      </button>
-                    )}
+                  <div className="req-ticket-top-right">
+                    <span className="req-ticket-age">{elapsed === '0m' ? 'Just now' : `${elapsed} ago`}</span>
                     <button
                       type="button"
-                      className="req-btn-link"
+                      className="req-ticket-viewall"
                       onClick={() => {
                         setFloorFilter('REQUESTS');
                         setTab('floor');
                       }}
                     >
-                      {extraCount > 0 ? `View all (${newRequests.length})` : 'Open queue'}
-                      <ChevronRight size={14} />
+                      {extraCount > 0 ? `All (${newRequests.length})` : 'Queue'}
+                      <ChevronRight size={13} />
                     </button>
                   </div>
-                  <button
-                    type="button"
-                    className="req-btn-accept"
-                    disabled={busy}
-                    onClick={() => void handleAcceptBooking(leadReq)}
-                  >
-                    <CheckCircle2 size={15} />
-                    Accept
-                  </button>
+                </div>
+
+                <div className="req-ticket-entity">
+                  <div className="req-ticket-monogram mono" aria-hidden="true">{brandCode}</div>
+                  <div className="req-ticket-entity-copy">
+                    <div className="req-ticket-title-row">
+                      <strong>{leadReq.bikeLabel}</strong>
+                      {leadReq.packageName && (
+                        <span className="req-ticket-pkg">{leadReq.packageName}</span>
+                      )}
+                    </div>
+                    <div className="req-ticket-owner">
+                      {leadReq.customerName} · <span className="mono">{leadReq.customerPhone}</span>
+                    </div>
+                  </div>
+                </div>
+
+                <p className="req-ticket-complaint">{leadReq.complaints}</p>
+
+                <div className="req-ticket-specs">
+                  <span className="req-ticket-spec">
+                    <Calendar size={13} />
+                    {arrivedWhen}
+                  </span>
+                  {leadReq.arrivalSlot && (
+                    <>
+                      <span className="req-ticket-spec-sep" aria-hidden="true" />
+                      <span className="req-ticket-spec">
+                        <Clock size={13} />
+                        {leadReq.arrivalSlot}
+                      </span>
+                    </>
+                  )}
+                </div>
+
+                <div className="req-ticket-actions">
+                  {decliningReqId === leadReq.id ? (
+                    <div className="req-ticket-confirm-row">
+                      <button
+                        type="button"
+                        className="req-ticket-btn is-danger"
+                        disabled={busy}
+                        onClick={() => void handleDeclineBooking(leadReq)}
+                      >
+                        Confirm Decline
+                      </button>
+                      <button
+                        type="button"
+                        className="req-ticket-btn is-outline"
+                        onClick={() => setDecliningReqId(null)}
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  ) : (
+                    <>
+                      <button
+                        type="button"
+                        className="req-ticket-btn is-outline"
+                        disabled={busy}
+                        onClick={() => setDecliningReqId(leadReq.id)}
+                      >
+                        Decline
+                      </button>
+                      <button
+                        type="button"
+                        className="req-ticket-btn is-primary"
+                        disabled={busy}
+                        onClick={() => void handleAcceptBooking(leadReq)}
+                      >
+                        Accept Booking
+                      </button>
+                    </>
+                  )}
                 </div>
               </section>
             );
@@ -1602,9 +1600,9 @@ export function Dashboard({ session, onSignOut }: DashboardProps) {
                                 {req.requestCode}{req.plateNumber ? ` · ${req.plateNumber}` : ''}
                               </div>
                             </div>
-                            <span className="status-dot-pill is-req-new">
-                              <span className="s-dot" />
-                              New
+                            <span className="req-ticket-status is-pending">
+                              <span className="req-ticket-dot" aria-hidden="true" />
+                              Pending
                             </span>
                           </div>
                           <div className="floor-job-desc">
@@ -1671,7 +1669,7 @@ export function Dashboard({ session, onSignOut }: DashboardProps) {
                               <button
                                 type="button"
                                 className="open-job-btn"
-                                style={{ background: 'var(--orange-bright)', color: '#141414' }}
+                                style={{ background: 'var(--carbon)', color: '#fff' }}
                                 disabled={busy}
                                 onClick={() => void handleAcceptBooking(req)}
                               >
