@@ -7,6 +7,7 @@ import {
   MapPin,
   MessageCircle,
   Phone,
+  RefreshCw,
   Search,
   ShieldCheck,
 } from 'lucide-react';
@@ -78,8 +79,29 @@ function formatDateTime(iso: string | null): string {
 export function TrackPage({ token, onNavigate }: TrackPageProps) {
   const [data, setData] = useState<PublicTrackDto | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
   const [lookupInput, setLookupInput] = useState('');
   const [lookupError, setLookupError] = useState<string | null>(null);
+
+  function loadStatus(target: string, silent = false) {
+    if (!silent) {
+      setData(null);
+      setError(null);
+    } else {
+      setRefreshing(true);
+    }
+    fetchPublicTrack(target)
+      .then((res) => {
+        setData(res);
+        setError(null);
+      })
+      .catch((err) => {
+        if (!silent) setError(err instanceof Error ? err.message : 'Tracking link not found.');
+      })
+      .finally(() => {
+        setRefreshing(false);
+      });
+  }
 
   useEffect(() => {
     if (!token) {
@@ -87,26 +109,20 @@ export function TrackPage({ token, onNavigate }: TrackPageProps) {
       setError(null);
       return;
     }
-    let active = true;
-    setData(null);
-    setError(null);
-    fetchPublicTrack(token)
-      .then((res) => {
-        if (active) setData(res);
-      })
-      .catch((err) => {
-        if (active) setError(err instanceof Error ? err.message : 'Tracking link not found.');
-      });
-    return () => {
-      active = false;
-    };
+    loadStatus(token, false);
+    const interval = window.setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        loadStatus(token, true);
+      }
+    }, 20000);
+    return () => window.clearInterval(interval);
   }, [token]);
 
   function handleLookup(e: FormEvent) {
     e.preventDefault();
     const cleaned = extractTrackingToken(lookupInput);
-    if (cleaned.length < 6) {
-      setLookupError('Enter the tracking code or paste the full link sent to your WhatsApp.');
+    if (cleaned.length < 4) {
+      setLookupError('Enter your Booking ID (e.g. BK-1234), tracking code, or WhatsApp link.');
       return;
     }
     setLookupError(null);
@@ -216,14 +232,14 @@ export function TrackPage({ token, onNavigate }: TrackPageProps) {
                   <span className="track-job-pill mono">{data.jobCode}</span>
                   <span
                     className={`track-status-pill ${
-                      data.status === 'READY' || data.status === 'DELIVERED' || data.status === 'COMPLETED'
+                      data.status === 'READY' || data.status === 'DELIVERED' || data.status === 'COMPLETED' || data.status === 'ACCEPTED'
                         ? 'is-ready'
-                        : data.status === 'CANCELLED'
+                        : data.status === 'CANCELLED' || data.status === 'DECLINED'
                           ? 'is-cancelled'
                           : ''
                     }`}
                   >
-                    {data.status.replace(/_/g, ' ')}
+                    {data.status === 'NEW' ? 'AWAITING APPROVAL' : data.status.replace(/_/g, ' ')}
                   </span>
                 </div>
               )}
@@ -240,14 +256,14 @@ export function TrackPage({ token, onNavigate }: TrackPageProps) {
                   <span className="ed-kicker-dark">Live Status Lookup</span>
                   <h2>Enter your tracking link or code</h2>
                   <p className="tk-muted">
-                    Works with either the short code or the full URL we sent on WhatsApp when you checked in your motorcycle.
+                    Works with your Booking ID (like <strong className="mono">BK-1234</strong>), tracking code, or the full WhatsApp link.
                   </p>
 
                   <div className="tk-input-row">
                     <input
                       className="pill-input"
                       type="text"
-                      placeholder="Paste code or WhatsApp link"
+                      placeholder="BK-1234, code, or WhatsApp link"
                       value={lookupInput}
                       onChange={(e) => {
                         setLookupInput(e.target.value);
@@ -366,6 +382,21 @@ export function TrackPage({ token, onNavigate }: TrackPageProps) {
                         <strong>Workshop Note:</strong> {data.staffNote}
                       </div>
                     )}
+
+                    <div className="tk-booking-refresh-row">
+                      <span className="tk-auto-note">Auto-checks every 20 seconds</span>
+                      {token && (
+                        <button
+                          type="button"
+                          className="tk-refresh-btn"
+                          disabled={refreshing}
+                          onClick={() => loadStatus(token, true)}
+                        >
+                          <RefreshCw size={13} className={refreshing ? 'spin' : ''} />
+                          {refreshing ? 'Checking...' : 'Check Again'}
+                        </button>
+                      )}
+                    </div>
                   </div>
 
                   <div className="tk-panel">

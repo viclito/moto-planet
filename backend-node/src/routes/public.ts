@@ -18,6 +18,9 @@ const ipBuckets = new Map<string, number[]>();
 const IP_WINDOW_MS = 15 * 60 * 1000;
 const IP_MAX_REQUESTS = 5;
 
+const checkBuckets = new Map<string, number[]>();
+const CHECK_MAX_REQUESTS = 40;
+
 function checkIpRateLimit(ip: string): void {
   const now = Date.now();
   const recent = (ipBuckets.get(ip) ?? []).filter((ts) => now - ts < IP_WINDOW_MS);
@@ -26,6 +29,26 @@ function checkIpRateLimit(ip: string): void {
   }
   recent.push(now);
   ipBuckets.set(ip, recent);
+}
+
+function checkLookupRateLimit(ip: string): void {
+  const now = Date.now();
+  const recent = (checkBuckets.get(ip) ?? []).filter((ts) => now - ts < IP_WINDOW_MS);
+  if (recent.length >= CHECK_MAX_REQUESTS) {
+    throw new HttpError(429, 'Too many lookups. Please try again shortly.');
+  }
+  recent.push(now);
+  checkBuckets.set(ip, recent);
+}
+
+function normalizePlateKey(raw: string): string {
+  return raw.replace(/[^a-zA-Z0-9]/g, '').toUpperCase();
+}
+
+function normalizeShortCode(raw: string): string {
+  const upper = raw.trim().toUpperCase();
+  const m = upper.match(/^(BK|MP)-?(\d{4,6})$/);
+  return m ? `${m[1]}-${m[2]}` : upper;
 }
 
 function generateRequestCode(): string {
@@ -37,7 +60,9 @@ export const publicRoutes = new Hono();
 publicRoutes.get('/shop', async (c) => {
   const [settingsRes, modelsRes, mechRes, pkgRes, pkgItemsRes] = await Promise.all([
     query('SELECT * FROM shop_settings WHERE id = 1 LIMIT 1'),
-    query<{ brand: string }>('SELECT brand FROM bike_models ORDER BY brand ASC, model_name ASC'),
+    query<{ brand: string; model_name: string }>(
+      'SELECT brand, model_name FROM bike_models ORDER BY brand ASC, model_name ASC'
+    ),
     query<{ cnt: string }>('SELECT COUNT(*)::text AS cnt FROM shop_mechanics WHERE active = TRUE'),
     query<{ id: string; name: string; brand: string; description: string | null }>(
       'SELECT id, name, brand, description FROM service_packages ORDER BY name ASC'
@@ -130,6 +155,9 @@ publicRoutes.get('/shop', async (c) => {
     currencySymbol: s?.currency_symbol ?? '₹',
     countryCode: s?.country_code ?? '+91',
     brands,
+    models: modelsRes.rows
+      .filter((r) => r.brand?.trim() && r.model_name?.trim())
+      .map((r) => ({ brand: r.brand.trim(), modelName: r.model_name.trim() })),
     modelCount: modelsRes.rows.length,
     mechanicCount: safeMechanics,
     packages,
@@ -238,30 +266,129 @@ publicRoutes.post('/requests', async (c) => {
   );
 });
 
+publicRoutes.post('/requests/check-customer', async (c) => {
+  const forwarded = c.req.header('x-forwarded-for') || c.req.header('x-real-ip') || 'local';
+  const ip = forwarded.split(',')[0].trim() || 'local';
+  checkLookupRateLimit(ip);
+
+  const body = (await c.req.json().catch(() => ({}))) as Record<string, unknown>;
+  const rawPhone = typeof body.phone === 'string' ? body.phone : '';
+  const rawPlate = typeof body.plateNumber === 'string' ? body.plateNumber : '';
+
+  const phoneDigits = rawPhone.replace(/\D/g, '');
+  const normalizedPhone = phoneDigits.length >= 10 ? normalizePhone(rawPhone) : null;
+  const plateKey = normalizePlateKey(rawPlate);
+  const validPlate = plateKey.length >= 6 ? plateKey : null;
+
+  if (!normalizedPhone && !validPlate) {
+    return c.json({
+      returningCustomer: false,
+      matchedBy: null,
+      visitCount: 0,
+      matchedBike: null,
+    });
+  }
+
+  let phoneCustId: string | null = null;
+  let plateVehicle: { id: string; customer_record_id: string | null; make: string; model: string } | null = null;
+
+  if (normalizedPhone) {
+    const custRes = await query<{ id: string }>(
+      `SELECT id FROM customers
+       WHERE phone_whatsapp = $1 OR RIGHT(REGEXP_REPLACE(phone_whatsapp, '[^0-9]', '', 'g'), 10) = RIGHT($2, 10)
+       LIMIT 1`,
+      [normalizedPhone, phoneDigits]
+    );
+    phoneCustId = custRes.rows[0]?.id ?? null;
+  }
+
+  if (validPlate) {
+    const vehRes = await query<{ id: string; customer_record_id: string | null; make: string; model: string }>(
+      `SELECT id, customer_record_id, make, model
+       FROM vehicles
+       WHERE REGEXP_REPLACE(UPPER(plate_number), '[^A-Z0-9]', '', 'g') = $1
+       ORDER BY updated_at DESC
+       LIMIT 1`,
+      [validPlate]
+    );
+    plateVehicle = vehRes.rows[0] ?? null;
+  }
+
+  const matchedByPhone = Boolean(phoneCustId);
+  const matchedByPlate = Boolean(plateVehicle);
+
+  if (!matchedByPhone && !matchedByPlate) {
+    return c.json({
+      returningCustomer: false,
+      matchedBy: null,
+      visitCount: 0,
+      matchedBike: null,
+    });
+  }
+
+  let visitCount = 0;
+  const custIds = new Set<string>();
+  if (phoneCustId) custIds.add(phoneCustId);
+  if (plateVehicle?.customer_record_id) custIds.add(plateVehicle.customer_record_id);
+
+  if (custIds.size > 0 && plateVehicle) {
+    const cnt = await query<{ cnt: string }>(
+      `SELECT COUNT(*)::text AS cnt FROM service_jobs
+       WHERE customer_record_id = ANY($1::uuid[]) OR vehicle_id = $2`,
+      [Array.from(custIds), plateVehicle.id]
+    );
+    visitCount = Number(cnt.rows[0]?.cnt ?? '0');
+  } else if (custIds.size > 0) {
+    const cnt = await query<{ cnt: string }>(
+      'SELECT COUNT(*)::text AS cnt FROM service_jobs WHERE customer_record_id = ANY($1::uuid[])',
+      [Array.from(custIds)]
+    );
+    visitCount = Number(cnt.rows[0]?.cnt ?? '0');
+  } else if (plateVehicle) {
+    const cnt = await query<{ cnt: string }>(
+      'SELECT COUNT(*)::text AS cnt FROM service_jobs WHERE vehicle_id = $1',
+      [plateVehicle.id]
+    );
+    visitCount = Number(cnt.rows[0]?.cnt ?? '0');
+  }
+
+  const matchedBy =
+    matchedByPhone && matchedByPlate ? 'BOTH' : matchedByPhone ? 'PHONE' : 'PLATE';
+
+  // Strictly zero PII returned on this public endpoint (no customer name, phone, or bill details)
+  return c.json({
+    returningCustomer: true,
+    matchedBy,
+    visitCount,
+    matchedBike: plateVehicle ? { make: plateVehicle.make, model: plateVehicle.model } : null,
+  });
+});
+
 publicRoutes.get('/track/:token', async (c) => {
   const token = (c.req.param('token') || '').trim();
-  if (token.length < 8) {
+  if (token.length < 4) {
     throw new HttpError(404, 'Tracking link not found.');
   }
+  const shortCode = normalizeShortCode(token);
 
   const jobRes = await query(
     `SELECT j.*, v.make AS v_make, v.model AS v_model
      FROM service_jobs j
      LEFT JOIN vehicles v ON v.id = j.vehicle_id
-     WHERE j.tracking_token = $1
+     WHERE j.tracking_token = $1 OR UPPER(j.job_code) = $2
      LIMIT 1`,
-    [token]
+    [token, shortCode]
   );
   const job = jobRes.rows[0];
   if (!job) {
-    // Check pre-arrival booking requests sharing the same tracking token (zero PII!)
+    // Check pre-arrival booking requests sharing the same tracking token or BK-XXXX code (zero PII!)
     const reqRes = await query(
       `SELECT sr.*, sp.name AS package_name
        FROM service_requests sr
        LEFT JOIN service_packages sp ON sp.id = sr.package_id
-       WHERE sr.tracking_token = $1
+       WHERE sr.tracking_token = $1 OR UPPER(sr.request_code) = $2
        LIMIT 1`,
-      [token]
+      [token, shortCode]
     );
     const sr = reqRes.rows[0];
     if (!sr) {

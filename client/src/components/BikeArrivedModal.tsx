@@ -83,6 +83,7 @@ export function BikeArrivedModal({
   const [partBrandFilter, setPartBrandFilter] = useState<'BIKE' | 'ALL'>('BIKE');
   const [showPartsBrowser, setShowPartsBrowser] = useState(false);
   const [estimatedCost, setEstimatedCost] = useState('');
+  const [saveModelToCatalog, setSaveModelToCatalog] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -182,6 +183,7 @@ export function BikeArrivedModal({
           partItemId: sp.part.id,
           quantity: sp.quantity,
         })),
+        saveModelToCatalog: request.modelInCatalog === false ? saveModelToCatalog : undefined,
       });
       onCheckedIn(res.request, res.job);
     } catch (err) {
@@ -233,7 +235,38 @@ export function BikeArrivedModal({
               })}
               {request.arrivalSlot ? ` · ${request.arrivalSlot}` : ''}
             </span>
+            {request.existingCustomer && (
+              <div className="req-returning-strip">
+                <CheckCircle2 size={13} />
+                <span>
+                  Returning customer: <strong>{request.existingCustomer.customerName}</strong> (
+                  {request.existingCustomer.matchedBy === 'BOTH'
+                    ? 'mobile & plate'
+                    : request.existingCustomer.matchedBy === 'PLATE'
+                      ? 'plate'
+                      : 'mobile'}
+                  {request.existingCustomer.visitCount > 0
+                    ? ` · ${request.existingCustomer.visitCount} prior ${request.existingCustomer.visitCount === 1 ? 'visit' : 'visits'}`
+                    : ''}
+                  )
+                </span>
+              </div>
+            )}
           </div>
+
+          {request.modelInCatalog === false && (
+            <label className="req-save-model-check">
+              <input
+                type="checkbox"
+                checked={saveModelToCatalog}
+                onChange={(e) => setSaveModelToCatalog(e.target.checked)}
+              />
+              <span>
+                <strong>Save &ldquo;{request.bikeLabel}&rdquo; to Bike Catalog</strong>
+                <small>Unchecked keeps this as a one-time entry without adding it to the dropdown list.</small>
+              </span>
+            </label>
+          )}
 
           {error && <div className="error-banner" role="alert"><span>{error}</span></div>}
 

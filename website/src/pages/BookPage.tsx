@@ -12,10 +12,12 @@ import {
 } from 'lucide-react';
 import {
   apiUrl,
+  checkCustomerByPhoneOrPlate,
   fetchPublicShop,
   submitPublicBooking,
   toWhatsappDigits,
   type CreateBookingResponse,
+  type CustomerCheckDto,
   type PublicShopDto,
 } from '../api';
 
@@ -56,8 +58,11 @@ export function BookPage({ onNavigate }: BookPageProps) {
   const [customerPhone, setCustomerPhone] = useState('');
   const [brand, setBrand] = useState('KTM');
   const [customBrand, setCustomBrand] = useState('');
-  const [model, setModel] = useState('');
+  const [selectedModelOption, setSelectedModelOption] = useState('');
+  const [customModel, setCustomModel] = useState('');
   const [plateNumber, setPlateNumber] = useState('');
+  const [customerCheck, setCustomerCheck] = useState<CustomerCheckDto | null>(null);
+  const [checkingCustomer, setCheckingCustomer] = useState(false);
   const [selectedComplaints, setSelectedComplaints] = useState<string[]>([]);
   const [complaintNote, setComplaintNote] = useState('');
   const [packageId, setPackageId] = useState<string>('');
@@ -89,6 +94,85 @@ export function BookPage({ onNavigate }: BookPageProps) {
 
   const effectiveBrand = brand === 'OTHER' ? customBrand.trim() : brand;
 
+  const brandModels = useMemo(() => {
+    const all = shop?.models ?? [];
+    const target = effectiveBrand.toLowerCase();
+    if (!target || brand === 'OTHER') return [];
+    return all
+      .filter((m) => m.brand.trim().toLowerCase() === target)
+      .map((m) => m.modelName.trim());
+  }, [shop, effectiveBrand, brand]);
+
+  const usingCustomModelInput =
+    brand === 'OTHER' || brandModels.length === 0 || selectedModelOption === '__OTHER__';
+  const effectiveModel = usingCustomModelInput ? customModel.trim() : selectedModelOption.trim();
+
+  // Reset dropdown selection when user switches brand (unless it still exists in the new brand list)
+  useEffect(() => {
+    if (
+      selectedModelOption &&
+      selectedModelOption !== '__OTHER__' &&
+      !brandModels.some((m) => m.toLowerCase() === selectedModelOption.toLowerCase())
+    ) {
+      setSelectedModelOption('');
+    }
+  }, [brandModels, selectedModelOption]);
+
+  // Privacy-safe returning customer lookup using mobile number or plate number
+  useEffect(() => {
+    const phoneDigits = customerPhone.replace(/\D/g, '');
+    const plateKey = plateNumber.replace(/[^a-zA-Z0-9]/g, '');
+    if (phoneDigits.length < 10 && plateKey.length < 6) {
+      setCustomerCheck(null);
+      setCheckingCustomer(false);
+      return;
+    }
+    let cancelled = false;
+    setCheckingCustomer(true);
+    const timer = window.setTimeout(() => {
+      checkCustomerByPhoneOrPlate({
+        phone: phoneDigits.length >= 10 ? customerPhone.trim() : undefined,
+        plateNumber: plateKey.length >= 6 ? plateNumber.trim() : undefined,
+      })
+        .then((res) => {
+          if (!cancelled) setCustomerCheck(res);
+        })
+        .catch(() => {
+          if (!cancelled) setCustomerCheck(null);
+        })
+        .finally(() => {
+          if (!cancelled) setCheckingCustomer(false);
+        });
+    }, 350);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [customerPhone, plateNumber]);
+
+  function applyMatchedBike(make: string, modelName: string) {
+    const knownBrand = brands.find((b) => b.toLowerCase() === make.trim().toLowerCase());
+    if (knownBrand) {
+      setBrand(knownBrand);
+      setCustomBrand('');
+    } else {
+      setBrand('OTHER');
+      setCustomBrand(make.trim());
+    }
+    const matchingModel = (shop?.models ?? []).find(
+      (m) =>
+        m.brand.trim().toLowerCase() === make.trim().toLowerCase() &&
+        m.modelName.trim().toLowerCase() === modelName.trim().toLowerCase()
+    );
+    if (matchingModel && knownBrand) {
+      setSelectedModelOption(matchingModel.modelName);
+      setCustomModel('');
+    } else {
+      setSelectedModelOption('__OTHER__');
+      setCustomModel(modelName.trim());
+    }
+  }
+
   const matchingPackages = useMemo(() => {
     const all = shop?.packages ?? [];
     const target = effectiveBrand.toLowerCase();
@@ -119,7 +203,7 @@ export function BookPage({ onNavigate }: BookPageProps) {
       return setError('Enter a valid 10-digit WhatsApp mobile number.');
     }
     if (!effectiveBrand) return setError('Select or enter your bike brand.');
-    if (!model.trim()) return setError('Enter your bike model (e.g., Duke 250, R15 V4).');
+    if (!effectiveModel) return setError('Select your bike model or choose Other to type it.');
 
     const combined = [...selectedComplaints, complaintNote.trim()].filter(Boolean).join(', ');
     if (combined.length < 3) {
@@ -139,7 +223,7 @@ export function BookPage({ onNavigate }: BookPageProps) {
         customerName: customerName.trim(),
         customerPhone: customerPhone.trim(),
         make: effectiveBrand,
-        model: model.trim(),
+        model: effectiveModel,
         plateNumber: plateNumber.trim() ? plateNumber.trim().toUpperCase() : undefined,
         complaints: combined,
         packageId: packageId || null,
@@ -165,7 +249,7 @@ export function BookPage({ onNavigate }: BookPageProps) {
     : '';
   const waConfirmHref = confirmed
     ? `https://wa.me/${toWhatsappDigits(shopPhone)}?text=${encodeURIComponent(
-        `Hi Moto Planet, I just booked a service (${confirmed.requestCode}) for my ${effectiveBrand} ${model.trim()}. Arrival: ${arrivalDate} (${slotLabel}).`
+        `Hi Moto Planet, I just booked a service (${confirmed.requestCode}) for my ${effectiveBrand} ${effectiveModel}. Arrival: ${arrivalDate} (${slotLabel}).`
       )}`
     : `https://wa.me/${toWhatsappDigits(shopPhone)}`;
 
@@ -265,15 +349,19 @@ export function BookPage({ onNavigate }: BookPageProps) {
                 </div>
                 <h2>We got your booking request</h2>
                 <p className="tk-muted" style={{ maxWidth: 460 }}>
-                  Once our workshop accepts <strong>{confirmed.requestCode}</strong>, your status link updates automatically. When you drop off your bike, the exact same link turns into your live repair &amp; bill tracker.
+                  Save your Booking ID <strong className="mono">{confirmed.requestCode}</strong> or the link below. Track anytime on our <strong>Track Bike</strong> page to see the moment the shop owner accepts your slot—and once you drop off your bike, the same link turns into your live repair &amp; bill tracker.
                 </p>
 
                 <div className="bk-summary-grid">
                   <div>
-                    <small>Bike</small>
-                    <strong>{effectiveBrand} {model.trim()}</strong>
+                    <small>Booking ID</small>
+                    <strong className="mono">{confirmed.requestCode}</strong>
                   </div>
                   <div>
+                    <small>Bike</small>
+                    <strong>{effectiveBrand} {effectiveModel}</strong>
+                  </div>
+                  <div style={{ gridColumn: '1 / -1' }}>
                     <small>Arrival Slot</small>
                     <strong>{arrivalDate} · {slotLabel}</strong>
                   </div>
@@ -396,17 +484,34 @@ export function BookPage({ onNavigate }: BookPageProps) {
                     <div className="bk-row-2">
                       <label className="bk-field">
                         <span>Bike Model *</span>
-                        <input
-                          className="bk-input"
-                          type="text"
-                          placeholder="e.g., Duke 250, R15 V4, Pulsar NS200"
-                          value={model}
-                          onChange={(e) => setModel(e.target.value)}
-                          required
-                        />
+                        {brand !== 'OTHER' && brandModels.length > 0 ? (
+                          <select
+                            className="bk-input bk-select"
+                            value={selectedModelOption}
+                            onChange={(e) => setSelectedModelOption(e.target.value)}
+                            required={!usingCustomModelInput}
+                          >
+                            <option value="">Select {effectiveBrand} model</option>
+                            {brandModels.map((m) => (
+                              <option key={m} value={m}>
+                                {m}
+                              </option>
+                            ))}
+                            <option value="__OTHER__">Other (not in list)</option>
+                          </select>
+                        ) : (
+                          <input
+                            className="bk-input"
+                            type="text"
+                            placeholder="e.g., Duke 250, Classic 350"
+                            value={customModel}
+                            onChange={(e) => setCustomModel(e.target.value)}
+                            required
+                          />
+                        )}
                       </label>
                       <label className="bk-field">
-                        <span>Plate Number (Optional)</span>
+                        <span>Plate Number</span>
                         <input
                           className="bk-input mono"
                           type="text"
@@ -416,6 +521,64 @@ export function BookPage({ onNavigate }: BookPageProps) {
                         />
                       </label>
                     </div>
+
+                    {brand !== 'OTHER' && brandModels.length > 0 && selectedModelOption === '__OTHER__' && (
+                      <label className="bk-field">
+                        <span>Enter Bike Model *</span>
+                        <input
+                          className="bk-input"
+                          type="text"
+                          placeholder="Type your exact bike model"
+                          value={customModel}
+                          onChange={(e) => setCustomModel(e.target.value)}
+                          required
+                        />
+                        <small className="bk-helper-note">
+                          Sent directly to our mechanic — not added to our catalog automatically.
+                        </small>
+                      </label>
+                    )}
+
+                    {(checkingCustomer || customerCheck?.returningCustomer) && (
+                      <div className={`bk-returning-note ${customerCheck?.returningCustomer ? 'is-found' : ''}`} role="status">
+                        {checkingCustomer && !customerCheck?.returningCustomer ? (
+                          <span>Checking workshop records...</span>
+                        ) : customerCheck?.returningCustomer ? (
+                          <>
+                            <div className="bk-returning-copy">
+                              <CheckCircle2 size={15} />
+                              <span>
+                                <strong>Welcome back!</strong> Existing Moto Planet record found
+                                {customerCheck.matchedBy === 'BOTH'
+                                  ? ' (mobile & plate match)'
+                                  : customerCheck.matchedBy === 'PLATE'
+                                    ? ' (plate match)'
+                                    : ' (mobile match)'}
+                                {customerCheck.visitCount > 0
+                                  ? ` · ${customerCheck.visitCount} previous ${customerCheck.visitCount === 1 ? 'visit' : 'visits'}`
+                                  : ''}
+                                .
+                              </span>
+                            </div>
+                            {customerCheck.matchedBike &&
+                              effectiveModel.toLowerCase() !== customerCheck.matchedBike.model.toLowerCase() && (
+                                <button
+                                  type="button"
+                                  className="bk-use-bike-btn"
+                                  onClick={() =>
+                                    applyMatchedBike(
+                                      customerCheck.matchedBike!.make,
+                                      customerCheck.matchedBike!.model
+                                    )
+                                  }
+                                >
+                                  Use {customerCheck.matchedBike.make} {customerCheck.matchedBike.model}
+                                </button>
+                              )}
+                          </>
+                        ) : null}
+                      </div>
+                    )}
                   </div>
 
                   <div className="bk-section">

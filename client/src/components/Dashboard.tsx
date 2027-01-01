@@ -1215,6 +1215,14 @@ export function Dashboard({ session, onSignOut }: DashboardProps) {
                     <div className="req-ticket-entity-copy">
                       <div className="req-ticket-title-row">
                         <strong>{req.bikeLabel}</strong>
+                        {req.modelInCatalog === false && (
+                          <span className="req-tag-custom">New model</span>
+                        )}
+                        {req.existingCustomer && (
+                          <span className="req-tag-returning">
+                            Returning{req.existingCustomer.visitCount > 0 ? ` · ${req.existingCustomer.visitCount}` : ''}
+                          </span>
+                        )}
                         {req.packageName && (
                           <span className="req-ticket-pkg">{req.packageName}</span>
                         )}
@@ -1375,6 +1383,12 @@ export function Dashboard({ session, onSignOut }: DashboardProps) {
                             <div className="req-list-title-row">
                               <strong>{req.bikeLabel}</strong>
                               <span className="req-ticket-id mono">{req.requestCode}</span>
+                              {req.existingCustomer && (
+                                <span className="req-tag-returning">Returning</span>
+                              )}
+                              {req.modelInCatalog === false && (
+                                <span className="req-tag-custom">New model</span>
+                              )}
                             </div>
                             <div className="req-list-sub">
                               {req.customerName} · {arrivedWhen}
@@ -1765,6 +1779,21 @@ export function Dashboard({ session, onSignOut }: DashboardProps) {
                               Pending
                             </span>
                           </div>
+                          {(req.existingCustomer || req.modelInCatalog === false) && (
+                            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                              {req.existingCustomer && (
+                                <span className="req-tag-returning">
+                                  Returning: {req.existingCustomer.customerName}
+                                  {req.existingCustomer.visitCount > 0
+                                    ? ` · ${req.existingCustomer.visitCount} prior ${req.existingCustomer.visitCount === 1 ? 'visit' : 'visits'}`
+                                    : ''}
+                                </span>
+                              )}
+                              {req.modelInCatalog === false && (
+                                <span className="req-tag-custom">Custom model (not in catalog)</span>
+                              )}
+                            </div>
+                          )}
                           <div className="floor-job-desc">
                             <strong>{req.customerName}</strong> · {req.customerPhone}
                           </div>
@@ -1863,6 +1892,21 @@ export function Dashboard({ session, onSignOut }: DashboardProps) {
                               Awaiting Bike
                             </span>
                           </div>
+                          {(req.existingCustomer || req.modelInCatalog === false) && (
+                            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                              {req.existingCustomer && (
+                                <span className="req-tag-returning">
+                                  Returning: {req.existingCustomer.customerName}
+                                  {req.existingCustomer.visitCount > 0
+                                    ? ` · ${req.existingCustomer.visitCount} prior ${req.existingCustomer.visitCount === 1 ? 'visit' : 'visits'}`
+                                    : ''}
+                                </span>
+                              )}
+                              {req.modelInCatalog === false && (
+                                <span className="req-tag-custom">Custom model (not in catalog)</span>
+                              )}
+                            </div>
+                          )}
                           <div className="floor-job-desc">
                             <strong>{req.customerName}</strong> · {req.customerPhone}
                           </div>

@@ -200,15 +200,17 @@ public class ServiceRequestController {
 
         String make = sr.getMake().trim();
         String model = sr.getModel().trim();
+        boolean saveModelToCatalog = body != null && Boolean.TRUE.equals(body.saveModelToCatalog());
         BikeModel bm = bikeModelRepository.findByBrandIgnoreCaseOrderByModelNameAsc(make).stream()
                 .filter(m -> m.getModelName().equalsIgnoreCase(model))
                 .findFirst()
-                .orElseGet(() -> {
-                    BikeModel created = new BikeModel();
-                    created.setBrand(make);
-                    created.setModelName(model);
-                    return bikeModelRepository.save(created);
-                });
+                .orElse(null);
+        if (bm == null && saveModelToCatalog) {
+            BikeModel created = new BikeModel();
+            created.setBrand(make);
+            created.setModelName(model);
+            bm = bikeModelRepository.save(created);
+        }
 
         Vehicle vehicle = vehicleRepository.findFirstByPlateNumberIgnoreCase(cleanPlate).orElseGet(Vehicle::new);
         if (vehicle.getId() == null) {
@@ -416,6 +418,58 @@ public class ServiceRequestController {
     }
 
     private ServiceRequestDto toDto(ServiceRequest sr) {
+        String make = sr.getMake() == null ? "" : sr.getMake().trim();
+        String model = sr.getModel() == null ? "" : sr.getModel().trim();
+        boolean inCatalog = bikeModelRepository.findByBrandIgnoreCaseOrderByModelNameAsc(make).stream()
+                .anyMatch(m -> m.getModelName().equalsIgnoreCase(model));
+
+        String rawPhone = sr.getCustomerPhone() == null ? "" : sr.getCustomerPhone();
+        String digits = rawPhone.replaceAll("\\D", "");
+        Customer phoneCust = null;
+        if (digits.length() >= 10) {
+            String last10 = digits.substring(digits.length() - 10);
+            String norm = normalizePhone(rawPhone);
+            phoneCust = customerRepository.findFirstByPhoneWhatsapp(norm).orElseGet(() ->
+                    customerRepository.findAllByOrderByUpdatedAtDesc().stream()
+                            .filter(c -> {
+                                String d = c.getPhoneWhatsapp() == null ? "" : c.getPhoneWhatsapp().replaceAll("\\D", "");
+                                return d.length() >= 10 && d.endsWith(last10);
+                            })
+                            .findFirst()
+                            .orElse(null)
+            );
+        }
+
+        String plateKey = normalizePlateKey(sr.getPlateNumber());
+        Vehicle plateVehicle = plateKey.length() < 6 ? null : vehicleRepository.findAllByOrderByCreatedAtDesc().stream()
+                .filter(v -> normalizePlateKey(v.getPlateNumber()).equals(plateKey))
+                .findFirst()
+                .orElse(null);
+
+        ExistingCustomerDto existingCustomer = null;
+        if (phoneCust != null || plateVehicle != null) {
+            java.util.Set<UUID> custIds = new java.util.HashSet<>();
+            if (phoneCust != null) custIds.add(phoneCust.getId());
+            if (plateVehicle != null && plateVehicle.getCustomerRecord() != null) {
+                custIds.add(plateVehicle.getCustomerRecord().getId());
+            }
+            final UUID vehId = plateVehicle == null ? null : plateVehicle.getId();
+            List<ServiceJob> matchedJobs = jobRepository.findAllByOrderByCreatedAtDesc().stream()
+                    .filter(j -> (j.getCustomerRecord() != null && custIds.contains(j.getCustomerRecord().getId()))
+                            || (vehId != null && j.getVehicle() != null && vehId.equals(j.getVehicle().getId())))
+                    .toList();
+            String matchedName = phoneCust != null
+                    ? phoneCust.getName()
+                    : (plateVehicle != null && plateVehicle.getCustomerRecord() != null
+                            ? plateVehicle.getCustomerRecord().getName()
+                            : sr.getCustomerName());
+            String matchedBy = (phoneCust != null && plateVehicle != null)
+                    ? "BOTH"
+                    : phoneCust != null ? "PHONE" : "PLATE";
+            Instant lastVisit = matchedJobs.isEmpty() ? null : matchedJobs.get(0).getCreatedAt();
+            existingCustomer = new ExistingCustomerDto(matchedName, matchedBy, matchedJobs.size(), lastVisit);
+        }
+
         return new ServiceRequestDto(
                 sr.getId(),
                 sr.getRequestCode(),
@@ -439,8 +493,14 @@ public class ServiceRequestController {
                 sr.getConvertedJob() == null ? null : sr.getConvertedJob().getId(),
                 sr.getArrivedAt(),
                 sr.getCreatedAt(),
-                sr.getUpdatedAt()
+                sr.getUpdatedAt(),
+                inCatalog,
+                existingCustomer
         );
+    }
+
+    private String normalizePlateKey(String raw) {
+        return raw == null ? "" : raw.replaceAll("[^a-zA-Z0-9]", "").toUpperCase(Locale.ROOT);
     }
 
     private JwtTokenService.VerifiedPrincipal requirePrincipal(Authentication authentication) {
@@ -492,7 +552,14 @@ public class ServiceRequestController {
             UUID packageId,
             Boolean clearPackage,
             String description,
-            List<InitialPartItem> initialParts
+            List<InitialPartItem> initialParts,
+            Boolean saveModelToCatalog
+    ) {}
+    public record ExistingCustomerDto(
+            String customerName,
+            String matchedBy,
+            long visitCount,
+            Instant lastVisitAt
     ) {}
     public record ServiceRequestDto(
             UUID id,
@@ -517,7 +584,9 @@ public class ServiceRequestController {
             UUID convertedJobId,
             Instant arrivedAt,
             Instant createdAt,
-            Instant updatedAt
+            Instant updatedAt,
+            boolean modelInCatalog,
+            ExistingCustomerDto existingCustomer
     ) {}
     public record RequestListResponse(
             List<ServiceRequestDto> requests,

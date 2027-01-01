@@ -32,18 +32,96 @@ public class PublicRequestController {
     private static final int IP_MAX_REQUESTS = 5;
 
     private final Map<String, List<Long>> ipBuckets = new ConcurrentHashMap<>();
+    private final Map<String, List<Long>> checkBuckets = new ConcurrentHashMap<>();
     private final ServiceRequestRepository requestRepository;
     private final ServicePackageRepository packageRepository;
+    private final CustomerRepository customerRepository;
+    private final VehicleRepository vehicleRepository;
+    private final ServiceJobRepository jobRepository;
     private final String publicBaseUrl;
 
     public PublicRequestController(
             ServiceRequestRepository requestRepository,
             ServicePackageRepository packageRepository,
+            CustomerRepository customerRepository,
+            VehicleRepository vehicleRepository,
+            ServiceJobRepository jobRepository,
             @Value("${app.public-base-url:http://localhost:5174}") String publicBaseUrl
     ) {
         this.requestRepository = requestRepository;
         this.packageRepository = packageRepository;
+        this.customerRepository = customerRepository;
+        this.vehicleRepository = vehicleRepository;
+        this.jobRepository = jobRepository;
         this.publicBaseUrl = publicBaseUrl.replaceAll("/+$", "");
+    }
+
+    @PostMapping("/check-customer")
+    @Transactional(readOnly = true)
+    public CustomerCheckResponse checkCustomer(
+            @RequestBody(required = false) CustomerCheckRequest body,
+            HttpServletRequest httpReq
+    ) {
+        String forwarded = httpReq.getHeader("X-Forwarded-For");
+        String ip = (forwarded != null && !forwarded.isBlank()) ? forwarded.split(",")[0].trim() : httpReq.getRemoteAddr();
+        checkLookupRateLimit(ip == null || ip.isBlank() ? "local" : ip);
+
+        String rawPhone = body == null || body.phone() == null ? "" : body.phone();
+        String rawPlate = body == null || body.plateNumber() == null ? "" : body.plateNumber();
+        String phoneDigits = rawPhone.replaceAll("\\D", "");
+        String normalizedPhone = phoneDigits.length() >= 10 ? normalizePhone(rawPhone) : null;
+        String plateKey = normalizePlateKey(rawPlate);
+        String validPlate = plateKey.length() >= 6 ? plateKey : null;
+
+        if (normalizedPhone == null && validPlate == null) {
+            return new CustomerCheckResponse(false, null, 0, null);
+        }
+
+        Customer phoneCust = null;
+        if (normalizedPhone != null) {
+            String last10 = phoneDigits.substring(phoneDigits.length() - 10);
+            phoneCust = customerRepository.findFirstByPhoneWhatsapp(normalizedPhone).orElse(null);
+            if (phoneCust == null) {
+                phoneCust = customerRepository.findAllByOrderByUpdatedAtDesc().stream()
+                        .filter(c -> {
+                            String d = c.getPhoneWhatsapp() == null ? "" : c.getPhoneWhatsapp().replaceAll("\\D", "");
+                            return d.length() >= 10 && d.endsWith(last10);
+                        })
+                        .findFirst()
+                        .orElse(null);
+            }
+        }
+
+        Vehicle plateVehicle = null;
+        if (validPlate != null) {
+            plateVehicle = vehicleRepository.findAllByOrderByCreatedAtDesc().stream()
+                    .filter(v -> normalizePlateKey(v.getPlateNumber()).equals(validPlate))
+                    .findFirst()
+                    .orElse(null);
+        }
+
+        if (phoneCust == null && plateVehicle == null) {
+            return new CustomerCheckResponse(false, null, 0, null);
+        }
+
+        java.util.Set<UUID> custIds = new java.util.HashSet<>();
+        if (phoneCust != null) custIds.add(phoneCust.getId());
+        if (plateVehicle != null && plateVehicle.getCustomerRecord() != null) {
+            custIds.add(plateVehicle.getCustomerRecord().getId());
+        }
+        final UUID vehId = plateVehicle == null ? null : plateVehicle.getId();
+        long visitCount = jobRepository.findAllByOrderByCreatedAtDesc().stream()
+                .filter(j -> (j.getCustomerRecord() != null && custIds.contains(j.getCustomerRecord().getId()))
+                        || (vehId != null && j.getVehicle() != null && vehId.equals(j.getVehicle().getId())))
+                .count();
+
+        String matchedBy = (phoneCust != null && plateVehicle != null)
+                ? "BOTH"
+                : phoneCust != null ? "PHONE" : "PLATE";
+        MatchedBikeDto bike = plateVehicle == null
+                ? null
+                : new MatchedBikeDto(plateVehicle.getMake(), plateVehicle.getModel());
+        return new CustomerCheckResponse(true, matchedBy, visitCount, bike);
     }
 
     @PostMapping
@@ -149,6 +227,27 @@ public class PublicRequestController {
         });
     }
 
+    private void checkLookupRateLimit(String ip) {
+        long now = System.currentTimeMillis();
+        checkBuckets.compute(ip, (k, list) -> {
+            List<Long> kept = new ArrayList<>();
+            if (list != null) {
+                for (Long ts : list) {
+                    if (now - ts < IP_WINDOW_MS) kept.add(ts);
+                }
+            }
+            if (kept.size() >= 40) {
+                throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, "Too many lookups. Please try again shortly.");
+            }
+            kept.add(now);
+            return kept;
+        });
+    }
+
+    private String normalizePlateKey(String raw) {
+        return raw == null ? "" : raw.replaceAll("[^a-zA-Z0-9]", "").toUpperCase(java.util.Locale.ROOT);
+    }
+
     private String generateTrackingToken() {
         byte[] bytes = new byte[8];
         SECURE_RANDOM.nextBytes(bytes);
@@ -180,6 +279,10 @@ public class PublicRequestController {
             String arrivalSlot,
             String website
     ) {}
+
+    public record CustomerCheckRequest(String phone, String plateNumber) {}
+    public record MatchedBikeDto(String make, String model) {}
+    public record CustomerCheckResponse(boolean returningCustomer, String matchedBy, long visitCount, MatchedBikeDto matchedBike) {}
 
     public record CreateBookingResponse(
             String requestCode,

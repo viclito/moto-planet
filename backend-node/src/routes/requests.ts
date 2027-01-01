@@ -23,7 +23,22 @@ import {
   recordStatusEvent,
 } from './jobs.js';
 
-function formatRequest(r: Record<string, unknown>) {
+function normalizePlateKey(raw: string | null | undefined): string {
+  return (raw ?? '').replace(/[^a-zA-Z0-9]/g, '').toUpperCase();
+}
+
+function formatRequest(
+  r: Record<string, unknown>,
+  meta?: {
+    modelInCatalog?: boolean;
+    existingCustomer?: {
+      customerName: string;
+      matchedBy: 'PHONE' | 'PLATE' | 'BOTH';
+      visitCount: number;
+      lastVisitAt: string | null;
+    } | null;
+  }
+) {
   const trackingToken = String(r.tracking_token || '');
   return {
     id: r.id,
@@ -49,6 +64,8 @@ function formatRequest(r: Record<string, unknown>) {
     arrivedAt: toNullableIso(r.arrived_at),
     createdAt: toIso(r.created_at),
     updatedAt: toIso(r.updated_at),
+    modelInCatalog: meta?.modelInCatalog ?? true,
+    existingCustomer: meta?.existingCustomer ?? null,
   };
 }
 
@@ -67,7 +84,7 @@ requestRoutes.get('/', async (c) => {
   requireStaff(c);
   const includeHistory = c.req.query('includeHistory') === 'true';
   const where = includeHistory ? '' : "WHERE sr.status IN ('NEW', 'ACCEPTED')";
-  const [listRes, countsRes] = await Promise.all([
+  const [listRes, countsRes, modelsRes, custsRes, vehsRes, jobStatsRes] = await Promise.all([
     query(
       `${REQUEST_SELECT}
        ${where}
@@ -85,10 +102,74 @@ requestRoutes.get('/', async (c) => {
          COUNT(*) FILTER (WHERE status = 'DECLINED')::text AS declined_cnt
        FROM service_requests`
     ),
+    query<{ brand: string; model_name: string }>('SELECT brand, model_name FROM bike_models'),
+    query<{ id: string; name: string; phone_whatsapp: string }>('SELECT id, name, phone_whatsapp FROM customers'),
+    query<{ id: string; customer_record_id: string | null; plate_number: string }>('SELECT id, customer_record_id, plate_number FROM vehicles'),
+    query<{ customer_record_id: string | null; vehicle_id: string | null; created_at: Date }>('SELECT customer_record_id, vehicle_id, created_at FROM service_jobs'),
   ]);
+
+  const modelKeys = new Set(
+    modelsRes.rows.map((m) => `${String(m.brand).trim().toLowerCase()}::${String(m.model_name).trim().toLowerCase()}`)
+  );
+  const custById = new Map<string, { id: string; name: string; phone: string }>();
+  const custByLast10 = new Map<string, { id: string; name: string; phone: string }>();
+  for (const cu of custsRes.rows) {
+    const info = { id: cu.id, name: cu.name, phone: cu.phone_whatsapp };
+    custById.set(cu.id, info);
+    const digits = String(cu.phone_whatsapp || '').replace(/\D/g, '');
+    if (digits.length >= 10) custByLast10.set(digits.slice(-10), info);
+  }
+  const vehByPlate = new Map<string, { id: string; customerId: string | null }>();
+  for (const v of vehsRes.rows) {
+    const pk = normalizePlateKey(v.plate_number);
+    if (pk) vehByPlate.set(pk, { id: v.id, customerId: v.customer_record_id });
+  }
+
   const counts = countsRes.rows[0];
   return c.json({
-    requests: listRes.rows.map(formatRequest),
+    requests: listRes.rows.map((r) => {
+      const mKey = `${String(r.make).trim().toLowerCase()}::${String(r.model).trim().toLowerCase()}`;
+      const modelInCatalog = modelKeys.has(mKey);
+      const pDigits = String(r.customer_phone || '').replace(/\D/g, '');
+      const phoneMatch = pDigits.length >= 10 ? custByLast10.get(pDigits.slice(-10)) ?? null : null;
+      const pk = normalizePlateKey(r.plate_number as string | null);
+      const plateMatch = pk.length >= 6 ? vehByPlate.get(pk) ?? null : null;
+
+      let existingCustomer: {
+        customerName: string;
+        matchedBy: 'PHONE' | 'PLATE' | 'BOTH';
+        visitCount: number;
+        lastVisitAt: string | null;
+      } | null = null;
+      if (phoneMatch || plateMatch) {
+        const custIds = new Set<string>();
+        if (phoneMatch) custIds.add(phoneMatch.id);
+        if (plateMatch?.customerId) custIds.add(plateMatch.customerId);
+        let visitCount = 0;
+        let lastMs = 0;
+        for (const j of jobStatsRes.rows) {
+          const hit =
+            (j.customer_record_id && custIds.has(j.customer_record_id)) ||
+            (plateMatch && j.vehicle_id === plateMatch.id);
+          if (hit) {
+            visitCount += 1;
+            const ms = new Date(j.created_at).getTime();
+            if (ms > lastMs) lastMs = ms;
+          }
+        }
+        const matchedName =
+          phoneMatch?.name ??
+          (plateMatch?.customerId ? custById.get(plateMatch.customerId)?.name : null) ??
+          String(r.customer_name);
+        existingCustomer = {
+          customerName: matchedName,
+          matchedBy: phoneMatch && plateMatch ? 'BOTH' : phoneMatch ? 'PHONE' : 'PLATE',
+          visitCount,
+          lastVisitAt: lastMs > 0 ? new Date(lastMs).toISOString() : null,
+        };
+      }
+      return formatRequest(r, { modelInCatalog, existingCustomer });
+    }),
     newCount: Number(counts?.new_cnt ?? '0'),
     acceptedCount: Number(counts?.accepted_cnt ?? '0'),
     arrivedCount: Number(counts?.arrived_cnt ?? '0'),
@@ -205,15 +286,16 @@ requestRoutes.post('/:id/arrived', async (c) => {
 
     const cleanMake = String(sr.make).trim();
     const cleanModel = String(sr.model).trim();
+    const saveModelToCatalog = body.saveModelToCatalog === true;
 
-    let bikeModelId: string;
+    let bikeModelId: string | null = null;
     const foundModel = await client.query<{ id: string }>(
       'SELECT id FROM bike_models WHERE LOWER(brand) = LOWER($1) AND LOWER(model_name) = LOWER($2) LIMIT 1',
       [cleanMake, cleanModel]
     );
     if (foundModel.rowCount && foundModel.rowCount > 0) {
       bikeModelId = foundModel.rows[0].id;
-    } else {
+    } else if (saveModelToCatalog) {
       bikeModelId = crypto.randomUUID();
       await client.query('INSERT INTO bike_models (id, brand, model_name, created_at) VALUES ($1, $2, $3, NOW())', [
         bikeModelId,

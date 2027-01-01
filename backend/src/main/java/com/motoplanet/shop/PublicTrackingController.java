@@ -39,15 +39,18 @@ public class PublicTrackingController {
     @GetMapping("/{token}")
     @Transactional(readOnly = true)
     public PublicTrackDto track(@PathVariable String token) {
-        if (token == null || token.trim().length() < 8) {
+        if (token == null || token.trim().length() < 4) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Tracking link not found.");
         }
         String cleanToken = token.trim();
+        String shortCode = normalizeShortCode(cleanToken);
         ShopSettings s = settingsRepository.findById(1).orElse(null);
 
-        Optional<ServiceJob> maybeJob = jobRepository.findByTrackingToken(cleanToken);
+        Optional<ServiceJob> maybeJob = jobRepository.findByTrackingToken(cleanToken)
+                .or(() -> jobRepository.findFirstByJobCodeIgnoreCase(shortCode));
         if (maybeJob.isEmpty()) {
             ServiceRequest sr = requestRepository.findByTrackingToken(cleanToken)
+                    .or(() -> requestRepository.findFirstByRequestCodeIgnoreCase(shortCode))
                     .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Tracking link not found."));
             return new PublicTrackDto(
                     "BOOKING",
@@ -122,6 +125,12 @@ public class PublicTrackingController {
                 s == null ? "+916382073358" : s.getPhoneWhatsapp(),
                 s == null ? "₹" : s.getCurrencySymbol()
         );
+    }
+
+    private String normalizeShortCode(String raw) {
+        String upper = raw.trim().toUpperCase(java.util.Locale.ROOT);
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("^(BK|MP)-?(\\d{4,6})$").matcher(upper);
+        return m.matches() ? m.group(1) + "-" + m.group(2) : upper;
     }
 
     public record TimelineEntry(JobStatus status, String note, Instant changedAt) {}

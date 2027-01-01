@@ -405,6 +405,13 @@ export const removeMechanic = (token: string, id: string) =>
 // Customer Pre-Booking Requests
 export type ServiceRequestStatus = 'NEW' | 'ACCEPTED' | 'ARRIVED' | 'DECLINED';
 
+export interface ExistingCustomerMatchDto {
+  customerName: string;
+  matchedBy: 'PHONE' | 'PLATE' | 'BOTH';
+  visitCount: number;
+  lastVisitAt: string | null;
+}
+
 export interface ServiceRequestDto {
   id: string;
   requestCode: string;
@@ -429,6 +436,8 @@ export interface ServiceRequestDto {
   arrivedAt: string | null;
   createdAt: string;
   updatedAt: string;
+  modelInCatalog?: boolean;
+  existingCustomer?: ExistingCustomerMatchDto | null;
 }
 
 export interface RequestListResponse {
@@ -475,6 +484,7 @@ export const markRequestArrived = (
     clearPackage?: boolean;
     description?: string;
     initialParts?: { partItemId: string; quantity: number }[];
+    saveModelToCatalog?: boolean;
   }
 ) =>
   requestJson<{ request: ServiceRequestDto; job: ServiceJobDto }>(

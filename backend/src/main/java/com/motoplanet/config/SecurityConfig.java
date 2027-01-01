@@ -70,7 +70,8 @@ public class SecurityConfig {
                                 "/api/auth/google/token",
                                 "/api/auth/google/code",
                                 "/api/auth/guest",
-                                "/api/public/requests"
+                                "/api/public/requests",
+                                "/api/public/requests/check-customer"
                         ).permitAll()
                         .requestMatchers(
                                 HttpMethod.GET,

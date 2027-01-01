@@ -8,6 +8,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 
 public interface ServiceRequestRepository extends JpaRepository<ServiceRequest, UUID> {
     Optional<ServiceRequest> findByTrackingToken(String trackingToken);
+    Optional<ServiceRequest> findFirstByRequestCodeIgnoreCase(String requestCode);
     List<ServiceRequest> findByStatusInOrderByExpectedArrivalAtAsc(List<ServiceRequestStatus> statuses);
     List<ServiceRequest> findAllByOrderByExpectedArrivalAtAsc();
     long countByStatus(ServiceRequestStatus status);

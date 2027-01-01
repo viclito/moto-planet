@@ -97,6 +97,12 @@ public class PublicShopController {
             // Keep liveStatus null so the website cleanly hides the counter if unavailable.
         }
 
+        List<PublicModelDto> publicModels = models.stream()
+                .filter(m -> m.getBrand() != null && !m.getBrand().isBlank()
+                        && m.getModelName() != null && !m.getModelName().isBlank())
+                .map(m -> new PublicModelDto(m.getBrand().trim(), m.getModelName().trim()))
+                .toList();
+
         return new PublicShopDto(
                 s == null ? "Moto Planet - Work & Service" : s.getShopName(),
                 s == null ? "மோட்டோ பிளானட்" : s.getShopNameTamil(),
@@ -106,6 +112,7 @@ public class PublicShopController {
                 s == null ? "₹" : s.getCurrencySymbol(),
                 s == null ? "+91" : s.getCountryCode(),
                 List.copyOf(brandSet),
+                publicModels,
                 models.size(),
                 safeMechanics,
                 packages,
@@ -132,6 +139,8 @@ public class PublicShopController {
             List<PublicPackageItemDto> items
     ) {}
 
+    public record PublicModelDto(String brand, String modelName) {}
+
     public record PublicShopDto(
             String shopName,
             String shopNameTamil,
@@ -141,6 +150,7 @@ public class PublicShopController {
             String currencySymbol,
             String countryCode,
             List<String> brands,
+            List<PublicModelDto> models,
             int modelCount,
             int mechanicCount,
             List<PublicPackageDto> packages,

@@ -83,6 +83,13 @@ export interface PublicLiveStatusDto {
   status: 'AVAILABLE' | 'BUSY' | 'FULL';
 }
 
+export interface CustomerCheckDto {
+  returningCustomer: boolean;
+  matchedBy: 'PHONE' | 'PLATE' | 'BOTH' | null;
+  visitCount: number;
+  matchedBike: { make: string; model: string } | null;
+}
+
 export interface PublicShopDto {
   shopName: string;
   shopNameTamil: string;
@@ -92,6 +99,7 @@ export interface PublicShopDto {
   currencySymbol: string;
   countryCode: string;
   brands: string[];
+  models?: { brand: string; modelName: string }[];
   modelCount: number;
   mechanicCount: number;
   packages: {
@@ -152,10 +160,27 @@ export async function submitPublicBooking(payload: CreateBookingPayload): Promis
   return (await response.json()) as CreateBookingResponse;
 }
 
+export async function checkCustomerByPhoneOrPlate(payload: {
+  phone?: string;
+  plateNumber?: string;
+}): Promise<CustomerCheckDto> {
+  const response = await fetch(apiUrl('/api/public/requests/check-customer'), {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  if (!response.ok) {
+    return { returningCustomer: false, matchedBy: null, visitCount: 0, matchedBike: null };
+  }
+  return (await response.json()) as CustomerCheckDto;
+}
+
 export function extractTrackingToken(raw: string): string {
   const trimmed = raw.trim();
   const urlMatch = trimmed.match(/\/track\/([a-zA-Z0-9_-]+)/);
   if (urlMatch) return urlMatch[1];
+  const shortMatch = trimmed.toUpperCase().match(/^(BK|MP)-?(\d{4,6})$/);
+  if (shortMatch) return `${shortMatch[1]}-${shortMatch[2]}`;
   return trimmed.replace(/[^a-zA-Z0-9_-]/g, '');
 }
 
